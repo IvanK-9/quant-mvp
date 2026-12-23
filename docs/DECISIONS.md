@@ -21,4 +21,5 @@
 - Из-за MiCA на Bybit EU нет пары `BTC/USDT`; базовые spot-пары — `BTC/USDC`, `BTC/EUR`, `ETH/USDC`, `SOL/USDC`.
 - Spot-комиссия на демо-счёте: `0.25%` maker / `0.25%` taker (`0.50%` круг).
 - На шлюзе `api-demo.bybit.eu` роуты `/v5/account/wallet-balance`, `/v5/user/query-api` и `/v5/asset/transfer/query-account-coins-balance` возвращают HTTP `404` даже без ключа.
-- Безопасное решение по умолчанию: считать PnL и просадку для Kill Switch в локальном SQLite-журнале по исполненным ордерам (`/v5/execution/list`), параллельно при необходимости сравнить с OKX Demo Trading.
+- Рабочий обход для балансов на Bybit EU Demo: при HTTP `404` в `fetch_balance()` используется `GET /v5/account/transaction-log?accountType=UNIFIED` с пагинацией по `nextPageCursor` (функция `fetch_account_balances` в `src/trader/client.py`). Ограничение: возвращается `cashBalance` без учёта средств в открытых лимитных ордерах (их учитывать отдельно через `fetch_open_orders`).
+- Для полного контроля PnL и Kill Switch дополнительно вести локальный SQLite-журнал по исполненным ордерам (`/v5/execution/list`), при необходимости сравнить с OKX Demo Trading.

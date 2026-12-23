@@ -5,7 +5,7 @@ from __future__ import annotations
 import ccxt
 
 from src.config import load_settings
-from src.trader.client import create_exchange_client
+from src.trader.client import create_exchange_client, fetch_account_balances
 
 
 def _pick_default_symbol(markets: dict[str, object]) -> str:
@@ -43,12 +43,14 @@ def run_smoke_check() -> int:
         except ccxt.BaseError as exc:
             print(f"Fees check skipped: {type(exc).__name__}: {exc}")
 
-        try:
-            balance = client.fetch_balance()
-            nonzero = {k: v for k, v in (balance.get("total") or {}).items() if v}
-            print(f"Balance (non-zero): {nonzero}")
-        except ccxt.ExchangeNotAvailable as exc:
-            print(f"Balance endpoint unavailable (expected on api-demo.bybit.eu): {exc}")
+        snapshot = fetch_account_balances(client)
+        formatted = {
+            k: (f"{v:f}".rstrip("0").rstrip(".") if "." in f"{v:f}" else f"{v:f}")
+            for k, v in sorted(snapshot.totals.items())
+        }
+        print(f"Balances [{snapshot.source}]: {formatted}")
+        if snapshot.source == "bybit_transaction_log":
+            print("Note: cashBalance excludes funds locked in open limit orders.")
 
     return 0
 
