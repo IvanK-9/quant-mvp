@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+### Added
+- Модуль радара Tron/USDT `src/radar/tron.py` (публичный TronGrid API, валидация адресов, опциональный `TRONGRID_API_KEY`, backoff-повтор при HTTP `429`).
+- Фильтрация `type == "Transfer"` (исключает `Approval`-события `uint256::max` из TronGrid).
+- Таблица SQLite `wallet_events` с дедупликацией `UNIQUE(wallet, tx_id)` и выборкой последних переводов в `report`.
+- CLI-команда `wallets` и флаг `collect --wallets`.
+- Юнит-тесты `tests/test_tron.py` (всего 18 тестов без сети и ключей).
+
+### Verified
+- Живой опрос 3 публичных кошельков Tron без `429`: сохранены 3 реальных перевода (`1,291.00`, `13,123.00`, `1,531.49 USDT`), `Approval`-спам отфильтрован.
+
 ## [0.2.0] - 2026-12-24
 ### Added
 - SQLite-хранилище `src/storage.py` (`market_snapshots`, `macro_snapshots`, `equity_snapshots`, `paper_orders`) с корректным закрытием соединений.

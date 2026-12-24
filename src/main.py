@@ -12,6 +12,7 @@ from src.alerts import send_alert
 from src.config import load_settings
 from src.radar.macro import fetch_macro_indices
 from src.radar.market import fetch_bybit_eu_tickers
+from src.radar.tron import fetch_tron_usdt_events, format_wallet_event
 from src.storage import (
     DEFAULT_DB_PATH,
     EquitySnapshot,
@@ -19,9 +20,11 @@ from src.storage import (
     fetch_latest_equity,
     fetch_latest_macro,
     fetch_latest_market_pairs,
+    fetch_recent_wallet_events,
     save_equity_snapshot,
     save_macro_snapshots,
     save_market_snapshots,
+    save_wallet_events,
 )
 from src.trader.paper import (
     DEFAULT_BYBIT_EU_FEE_RATE,
@@ -103,6 +106,13 @@ def build_report(db_path: Path = DEFAULT_DB_PATH) -> str:
         lines.append(f"  {item.label:<8} {item.price:>10.2f} | day={chg} | ts={item.ts_utc}")
     lines.append(f"  VIX regime: {classify_vix_regime(vix_price)}")
 
+    lines.append("\n[Tron USDT Radar]")
+    wallet_events = fetch_recent_wallet_events(limit=5, db_path=db_path)
+    if not wallet_events:
+        lines.append("  (нет данных — запусти wallets или collect --wallets)")
+    for ev in wallet_events:
+        lines.append(f"  {format_wallet_event(ev)}")
+
     lines.append("\n[Risk & Kill Switch]")
     status_label = "TRIGGERED" if ks.triggered else "OK"
     lines.append(
@@ -117,13 +127,42 @@ def build_report(db_path: Path = DEFAULT_DB_PATH) -> str:
     lines.append(
         f"\n[SQLite rows] market={counts['market_snapshots']} "
         f"macro={counts['macro_snapshots']} "
+        f"wallets={counts['wallet_events']} "
         f"equity={counts['equity_snapshots']} "
         f"paper_orders={counts['paper_orders']}"
     )
     return "\n".join(lines)
 
 
-def run_collect(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
+def run_wallets(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
+    """Собирает переводы USDT TRC-20 с дедупликацией в SQLite."""
+    settings = load_settings()
+    events, errors = fetch_tron_usdt_events(
+        wallets=settings.tron_wallets,
+        min_amount_usdt=settings.tron_min_amount_usdt,
+        api_key=settings.trongrid_api_key,
+    )
+    inserted = save_wallet_events(events, db_path)
+    print(
+        f"Wallets scanned={len(settings.tron_wallets)} "
+        f"matched={len(events)} new={len(inserted)} "
+        f"(min={settings.tron_min_amount_usdt:.2f} USDT)"
+    )
+    for err in errors:
+        print(f"  [warn] tron: {err}")
+    for ev in inserted[:10]:
+        line = format_wallet_event(ev)
+        print(f"  NEW {line}")
+        if notify:
+            send_alert(f"USDT Whale Radar\n{line}", settings)
+    return 0
+
+
+def run_collect(
+    db_path: Path = DEFAULT_DB_PATH,
+    notify: bool = False,
+    with_wallets: bool = False,
+) -> int:
     """Собирает один срез рынка и макроиндексов в SQLite и печатает отчёт."""
     market_rows = fetch_bybit_eu_tickers()
     saved_market = save_market_snapshots(market_rows, db_path)
@@ -134,6 +173,9 @@ def run_collect(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
     print(f"Collected: market={saved_market} macro={saved_macro}")
     for err in macro_errors:
         print(f"  [warn] macro: {err}")
+
+    if with_wallets:
+        run_wallets(db_path=db_path, notify=notify)
 
     report = build_report(db_path)
     print(report)
@@ -177,7 +219,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_collect = sub.add_parser("collect", help="Один прогон сбора данных в SQLite и вывод сводки.")
+    p_collect.add_argument("--wallets", action="store_true", help="Также опросить Tron/USDT кошельки.")
     p_collect.add_argument("--notify", action="store_true", help="Отправить отчёт в Telegram (если настроен .env).")
+
+    p_wallets = sub.add_parser("wallets", help="Опросить Tron/USDT кошельки и сохранить новые события.")
+    p_wallets.add_argument("--notify", action="store_true", help="Отправить новые переводы в Telegram.")
 
     p_watch = sub.add_parser("watch", help="Циклический сбор данных.")
     p_watch.add_argument("--interval", type=int, default=60, help="Интервал в секундах (>= 5).")
@@ -193,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     _ensure_utf8_stdout()
     args = build_parser().parse_args(argv)
     if args.command == "collect":
-        return run_collect(db_path=args.db, notify=args.notify)
+        return run_collect(db_path=args.db, notify=args.notify, with_wallets=args.wallets)
+    if args.command == "wallets":
+        return run_wallets(db_path=args.db, notify=args.notify)
     if args.command == "watch":
         return run_watch(
             interval_sec=args.interval,

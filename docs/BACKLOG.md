@@ -1,10 +1,9 @@
 # Backlog
 
 ## In Progress
-- [ ] Модуль радара криптокошельков (Tron/USDT + Telegram алерты + SQLite).
+- [ ] Исполнитель ордеров на CCXT (Testnet/Demo) с аппаратным Kill Switch и локальным журналом PnL.
 
 ## To Do
-- [ ] Исполнитель ордеров на CCXT (Testnet/Demo) с аппаратным Kill Switch и локальным журналом PnL.
 - [ ] Деплой на Oracle Cloud VPS и прогон 14 дней на бумаге.
 
 ## Done
@@ -17,3 +16,4 @@
 - [x] Взрослая документация (`CHANGELOG.md`, `ARCHITECTURE.md`, `OPERATIONS.md`) и GitHub Actions CI.
 - [x] Модуль сбора фоновых индексов (S&P 500, NASDAQ, VIX) и живых spot-котировок Bybit EU public в SQLite (`v0.2.0`).
 - [x] CLI-прототип (`collect`, `watch`, `report`, `demo-check`), оценка Kill Switch и `breakeven%` (`v0.2.0`).
+- [x] Модуль радара криптокошельков (Tron/USDT + Telegram dry-run/alerts + SQLite дедупликация, `v0.3.0`).

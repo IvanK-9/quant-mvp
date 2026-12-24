@@ -52,6 +52,19 @@ class EquitySnapshot:
     note: str = ""
 
 
+@dataclass(frozen=True)
+class WalletEvent:
+    """Зафиксированный перевод USDT (TRC-20) по отслеживаемому кошельку."""
+
+    ts_utc: str
+    wallet: str
+    tx_id: str
+    direction: str
+    amount_usdt: float
+    sender: str
+    recipient: str
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS market_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,6 +118,21 @@ CREATE TABLE IF NOT EXISTS paper_orders (
     status TEXT NOT NULL,
     reason TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS wallet_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts_utc TEXT NOT NULL,
+    wallet TEXT NOT NULL,
+    tx_id TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    amount_usdt REAL NOT NULL,
+    sender TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    UNIQUE(wallet, tx_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_events_ts
+    ON wallet_events(ts_utc DESC);
 """
 
 
@@ -287,12 +315,69 @@ def fetch_latest_equity(db_path: Path = DEFAULT_DB_PATH) -> EquitySnapshot | Non
     return EquitySnapshot(**dict(row)) if row is not None else None
 
 
+def save_wallet_events(
+    events: list[WalletEvent],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> list[WalletEvent]:
+    """Сохраняет новые события с дедупликацией по (wallet, tx_id) и возвращает только добавленные."""
+    if not events:
+        return []
+    init_db(db_path)
+    inserted: list[WalletEvent] = []
+    with _connect(db_path) as conn:
+        for ev in events:
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO wallet_events (
+                    ts_utc, wallet, tx_id, direction, amount_usdt, sender, recipient
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ev.ts_utc,
+                    ev.wallet,
+                    ev.tx_id,
+                    ev.direction,
+                    ev.amount_usdt,
+                    ev.sender,
+                    ev.recipient,
+                ),
+            )
+            if cur.rowcount == 1:
+                inserted.append(ev)
+    return inserted
+
+
+def fetch_recent_wallet_events(
+    limit: int = 5,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> list[WalletEvent]:
+    """Возвращает последние переводы USDT из SQLite."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT ts_utc, wallet, tx_id, direction, amount_usdt, sender, recipient
+            FROM wallet_events
+            ORDER BY ts_utc DESC, id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [WalletEvent(**dict(r)) for r in rows]
+
+
 def count_rows(db_path: Path = DEFAULT_DB_PATH) -> dict[str, int]:
     """Возвращает количество записей в ключевых таблицах."""
     init_db(db_path)
     counts: dict[str, int] = {}
     with _connect(db_path) as conn:
-        for table in ("market_snapshots", "macro_snapshots", "equity_snapshots", "paper_orders"):
+        for table in (
+            "market_snapshots",
+            "macro_snapshots",
+            "wallet_events",
+            "equity_snapshots",
+            "paper_orders",
+        ):
             row = conn.execute(f"SELECT COUNT(*) AS c FROM {table}").fetchone()
             counts[table] = int(row["c"]) if row is not None else 0
     return counts

@@ -14,6 +14,12 @@ ENV_FILE: Path = BASE_DIR / ".env"
 _FALSY_VALUES = frozenset({"0", "false", "no", "off"})
 _TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
 
+DEFAULT_TRON_WALLETS: tuple[str, ...] = (
+    "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",  # SunSwap USDT/TRX
+    "TKzxdSv2FZKQrEqkKVgp5DcwEXBEKMg2Ax",  # SunSwap V2
+    "TAUN6FwrnwwmaEqYcckffC7wYmbaS6cBiX",  # Exchange Hot Wallet
+)
+
 
 def _parse_bool(raw: str | None, default: bool = True) -> bool:
     if raw is None:
@@ -28,9 +34,25 @@ def _parse_bool(raw: str | None, default: bool = True) -> bool:
     raise ValueError(f"Invalid boolean value: {raw!r}")
 
 
+def _parse_csv(raw: str | None, default: tuple[str, ...]) -> tuple[str, ...]:
+    if raw is None or not raw.strip():
+        return default
+    items = tuple(part.strip() for part in raw.split(",") if part.strip())
+    return items or default
+
+
+def _parse_float(raw: str | None, default: float) -> float:
+    if raw is None or not raw.strip():
+        return default
+    value = float(raw.strip())
+    if value < 0:
+        raise ValueError(f"Expected non-negative float, got {raw!r}")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
-    """Параметры подключения к Telegram и бирже."""
+    """Параметры подключения к Telegram, бирже и радару кошельков."""
 
     tg_token: str
     chat_id: str
@@ -41,6 +63,9 @@ class Settings:
     exchange_passphrase: str
     use_testnet: bool
     use_demo: bool
+    tron_wallets: tuple[str, ...] = DEFAULT_TRON_WALLETS
+    tron_min_amount_usdt: float = 1000.0
+    trongrid_api_key: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -57,6 +82,9 @@ class Settings:
             exchange_passphrase=os.getenv("EXCHANGE_PASSPHRASE", "").strip(),
             use_testnet=_parse_bool(os.getenv("USE_TESTNET"), default=True),
             use_demo=_parse_bool(os.getenv("USE_DEMO"), default=True),
+            tron_wallets=_parse_csv(os.getenv("TRON_WALLETS"), DEFAULT_TRON_WALLETS),
+            tron_min_amount_usdt=_parse_float(os.getenv("TRON_MIN_AMOUNT_USDT"), 1000.0),
+            trongrid_api_key=os.getenv("TRONGRID_API_KEY", "").strip(),
         )
 
 
