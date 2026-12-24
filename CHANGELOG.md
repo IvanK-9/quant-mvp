@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+### Added
+- Paper-исполнитель ордеров `src/trader/executor.py` (`compute_portfolio`, `submit_paper_order`) с исполнением по реальному `ask` (покупка) и `bid` (продажа), учётом комиссии `0.25%` на сторону и блокировкой новых ордеров при срабатывании Kill Switch (`BLOCKED_KILL_SWITCH`).
+- Хранилище ордеров в `src/storage.py` (`save_paper_order`, `fetch_paper_orders`).
+- CLI-команды `paper-buy`, `paper-sell`, `paper-status` и интеграция портфеля в `report`.
+- Юнит-тесты `tests/test_executor.py` (круг сделки со спредом и комиссией, отказ при нехватке средств, блокировка Kill Switch); всего 21 тест без сети и ключей.
+
+### Verified
+- Живой круг на `data/quant_mvp.db`: `BUY/SELL 0.005 BTCUSDC` (`47706.70` / `47706.30`), комиссии `1.1927 USDC`, итоговый капитал `998.81 USDC` (`dd=0.12%`, `Kill Switch: OK`).
+
 ## [0.3.0] - 2026-12-24
 ### Added
 - Модуль радара Tron/USDT `src/radar/tron.py` (публичный TronGrid API, валидация адресов, опциональный `TRONGRID_API_KEY`, backoff-повтор при HTTP `429`).

@@ -65,6 +65,22 @@ class WalletEvent:
     recipient: str
 
 
+@dataclass(frozen=True)
+class PaperOrder:
+    """Запись симулированной сделки или отказа Kill Switch."""
+
+    ts_utc: str
+    symbol: str
+    side: str
+    qty: float
+    signal_price: float
+    effective_price: float
+    fee_rate: float
+    fee_usdc: float
+    status: str
+    reason: str = ""
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS market_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -364,6 +380,62 @@ def fetch_recent_wallet_events(
             (limit,),
         ).fetchall()
     return [WalletEvent(**dict(r)) for r in rows]
+
+
+def save_paper_order(order: PaperOrder, db_path: Path = DEFAULT_DB_PATH) -> None:
+    """Сохраняет paper-ордер (или отказ Kill Switch) в SQLite."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO paper_orders (
+                ts_utc, symbol, side, qty, signal_price,
+                effective_price, fee_rate, fee_usdc, status, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                order.ts_utc,
+                order.symbol,
+                order.side,
+                order.qty,
+                order.signal_price,
+                order.effective_price,
+                order.fee_rate,
+                order.fee_usdc,
+                order.status,
+                order.reason,
+            ),
+        )
+
+
+def fetch_paper_orders(
+    limit: int | None = None,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> list[PaperOrder]:
+    """Возвращает paper-ордера (если limit=None — все в хронологическом порядке)."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        if limit is None:
+            rows = conn.execute(
+                """
+                SELECT ts_utc, symbol, side, qty, signal_price,
+                       effective_price, fee_rate, fee_usdc, status, reason
+                FROM paper_orders
+                ORDER BY id ASC
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT ts_utc, symbol, side, qty, signal_price,
+                       effective_price, fee_rate, fee_usdc, status, reason
+                FROM paper_orders
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+    return [PaperOrder(**dict(r)) for r in rows]
 
 
 def count_rows(db_path: Path = DEFAULT_DB_PATH) -> dict[str, int]:

@@ -1,10 +1,12 @@
 # Backlog
 
 ## In Progress
-- [ ] Исполнитель ордеров на CCXT (Testnet/Demo) с аппаратным Kill Switch и локальным журналом PnL.
+- [ ] Подготовка к деплою на Oracle Cloud VPS и прогону 14 дней на бумаге.
 
 ## To Do
-- [ ] Деплой на Oracle Cloud VPS и прогон 14 дней на бумаге.
+- [ ] Подключить `TG_TOKEN`, `CHAT_ID` и при желании `TRONGRID_API_KEY` в `.env` на VPS.
+- [ ] Перевыпустить demo-ключ Bybit EU с привязкой к IP сервера.
+- [ ] Добавить CCXT-исполнение demo-ордеров после валидации 14-дневного paper-прогона.
 
 ## Done
 - [x] Создание репозитория.
@@ -16,4 +18,5 @@
 - [x] Взрослая документация (`CHANGELOG.md`, `ARCHITECTURE.md`, `OPERATIONS.md`) и GitHub Actions CI.
 - [x] Модуль сбора фоновых индексов (S&P 500, NASDAQ, VIX) и живых spot-котировок Bybit EU public в SQLite (`v0.2.0`).
 - [x] CLI-прототип (`collect`, `watch`, `report`, `demo-check`), оценка Kill Switch и `breakeven%` (`v0.2.0`).
-- [x] Модуль радара криптокошельков (Tron/USDT + Telegram dry-run/alerts + SQLite дедупликация, `v0.3.0`).
+- [x] Модуль радара криптокошельков (Tron/USDT + Telegram dry-run/alerts + SQLite дедупликация + фильтр `Transfer`, `v0.3.0`).
+- [x] Paper-исполнитель с учётом `bid/ask`, комиссий `0.25%` и блокировкой ордеров по Kill Switch (`v0.4.0`).

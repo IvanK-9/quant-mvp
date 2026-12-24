@@ -4,7 +4,7 @@
 
 Каркас системы мониторинга рынка (Bybit EU public + макроиндексы) и безопасного тестирования торгового исполнителя в режиме Demo Trading под регуляторику ЕС/MiCA.
 
-- Текущая версия: `v0.2.0` (следующая: `v0.3.0` — радар Tron/USDT и Telegram-алерты).
+- Текущая версия: `v0.4.0` (следующая: `v1.0.0` — деплой на Oracle Cloud VPS и 14-дневный прогон).
 - Режим работы: строго `USE_TESTNET=true` / `USE_DEMO=true` до завершения 14-дневного прогона без сбоев.
 
 ## Архитектура
@@ -13,8 +13,9 @@
 flowchart LR
     PUB["Bybit EU Public"] --> RADAR["src/radar"]
     MACRO["S&P 500 / NASDAQ / VIX"] --> RADAR
+    TRON["TronGrid TRC-20"] --> RADAR
     RADAR --> DB[("SQLite")]
-    DB --> PAPER["src/trader/paper (Kill Switch)"]
+    DB --> PAPER["src/trader/executor (Kill Switch)"]
     PAPER --> ALERT["stdout / Telegram"]
     DEMO["Bybit EU Demo"] --> CLIENT["src/trader/client (CCXT)"]
 ```
@@ -24,15 +25,16 @@ flowchart LR
 | Модуль | Статус | Назначение |
 | --- | --- | --- |
 | `src/config.py` | Done | Загрузка `.env`, безопасные дефолты |
-| `src/storage.py` | Done | SQLite-снимки рынка, макроиндексов и PnL |
+| `src/storage.py` | Done | SQLite: рынок, макро, Tron-события, ордера, капитал |
 | `src/radar/market.py` | Done | Живые spot-тикеры Bybit EU public без ключей |
 | `src/radar/macro.py` | Done | Индексы S&P 500, NASDAQ, VIX |
+| `src/radar/tron.py` | Done | Радар USDT (TRC-20) с дедупликацией и фильтром `Transfer` |
 | `src/alerts.py` | Done | Telegram-уведомления с fallback в консоль |
 | `src/trader/client.py` | Done | CCXT-адаптер, блок `mainnet`, fallback балансов (`transaction-log`) |
 | `src/trader/paper.py` | Done | Kill Switch (`3%` / `10%`), `breakeven%` (`0.25%` fee), VIX-режим |
+| `src/trader/executor.py` | Done | Paper-ордера по `bid/ask`, комиссии, блок при Kill Switch |
 | `src/trader/smoke_check.py` | Done | Read-only проверка биржи (`BTC/USDC`, комиссии, балансы) |
-| `src/main.py` | Done | CLI: `collect`, `watch`, `report`, `demo-check` |
-| `src/radar/` (Tron/USDT) | Planned (`v0.3.0`) | Мониторинг кошельков Tron/USDT |
+| `src/main.py` | Done | CLI: `collect`, `wallets`, `watch`, `report`, `demo-check`, `paper-*` |
 
 ## Быстрый старт
 
@@ -42,8 +44,10 @@ flowchart LR
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
-.\.venv\Scripts\python.exe -m src.main collect
-.\.venv\Scripts\python.exe -m src.main watch --interval 60 --cycles 5
+.\.venv\Scripts\python.exe -m src.main collect --wallets
+.\.venv\Scripts\python.exe -m src.main paper-buy BTCUSDC 0.005
+.\.venv\Scripts\python.exe -m src.main paper-sell BTCUSDC 0.005
+.\.venv\Scripts\python.exe -m src.main paper-status
 .\.venv\Scripts\python.exe -m src.main report
 .\.venv\Scripts\python.exe -m src.main demo-check
 ```

@@ -20,17 +20,18 @@ from src.storage import (
     fetch_latest_equity,
     fetch_latest_macro,
     fetch_latest_market_pairs,
+    fetch_paper_orders,
     fetch_recent_wallet_events,
     save_equity_snapshot,
     save_macro_snapshots,
     save_market_snapshots,
     save_wallet_events,
 )
+from src.trader.executor import compute_portfolio, submit_paper_order
 from src.trader.paper import (
     DEFAULT_BYBIT_EU_FEE_RATE,
     classify_vix_regime,
     estimate_round_trip_breakeven_pct,
-    evaluate_kill_switch,
 )
 from src.trader.smoke_check import run_smoke_check
 
@@ -64,12 +65,9 @@ def build_report(db_path: Path = DEFAULT_DB_PATH) -> str:
     """Формирует текстовую сводку по последним снимкам из SQLite."""
     pairs = fetch_latest_market_pairs(db_path)
     macros = fetch_latest_macro(db_path)
-    equity = _ensure_initial_equity(db_path)
-    ks = evaluate_kill_switch(
-        equity_usdc=equity.equity_usdc,
-        daily_start_usdc=equity.daily_start_usdc,
-        peak_equity_usdc=equity.peak_equity_usdc,
-    )
+    _ensure_initial_equity(db_path)
+    portfolio = compute_portfolio(db_path=db_path)
+    ks = portfolio.kill_switch
     counts = count_rows(db_path)
 
     lines: list[str] = [
@@ -116,11 +114,14 @@ def build_report(db_path: Path = DEFAULT_DB_PATH) -> str:
     lines.append("\n[Risk & Kill Switch]")
     status_label = "TRIGGERED" if ks.triggered else "OK"
     lines.append(
-        f"  Equity: {equity.equity_usdc:.2f} USDC "
+        f"  Equity: {portfolio.equity_usdc:.2f} USDC (cash={portfolio.cash_usdc:.2f}, fees={portfolio.total_fees_usdc:.4f}) "
         f"| day_dd={ks.daily_drawdown_pct:.2f}% "
         f"| total_dd={ks.total_drawdown_pct:.2f}% "
         f"| status={status_label}"
     )
+    if portfolio.positions:
+        pos_str = ", ".join(f"{sym}={qty:g}" for sym, qty in sorted(portfolio.positions.items()))
+        lines.append(f"  Positions: {pos_str}")
     if ks.reasons:
         lines.append(f"  Reasons: {', '.join(ks.reasons)}")
 
@@ -208,6 +209,52 @@ def run_watch(
     return 0
 
 
+def run_paper_order(
+    symbol: str,
+    side: str,
+    qty: float,
+    db_path: Path = DEFAULT_DB_PATH,
+    notify: bool = False,
+) -> int:
+    """Выполняет симулированный spot-ордер в SQLite по реальному bid/ask."""
+    order = submit_paper_order(symbol=symbol, side=side, qty=qty, db_path=db_path)
+    summary = (
+        f"[paper:{order.status}] {order.side.upper()} {order.qty:g} {order.symbol} "
+        f"@ {order.effective_price:.2f} (signal={order.signal_price:.2f}, fee={order.fee_usdc:.4f} USDC)"
+    )
+    if order.reason:
+        summary += f" | {order.reason}"
+    print(summary)
+    if notify and order.status == "BLOCKED_KILL_SWITCH":
+        send_alert(f"Kill Switch Alert\n{summary}", load_settings())
+    return 0 if order.status == "FILLED" else 2
+
+
+def run_paper_status(db_path: Path = DEFAULT_DB_PATH) -> int:
+    """Показывает состояние paper-портфеля и последние ордера."""
+    _ensure_initial_equity(db_path)
+    portfolio = compute_portfolio(db_path=db_path)
+    ks = portfolio.kill_switch
+    print(
+        f"Cash: {portfolio.cash_usdc:.2f} USDC | Equity: {portfolio.equity_usdc:.2f} USDC "
+        f"| Fees paid: {portfolio.total_fees_usdc:.4f} USDC"
+    )
+    print(
+        f"Drawdown: day={ks.daily_drawdown_pct:.2f}% total={ks.total_drawdown_pct:.2f}% "
+        f"| Kill Switch: {'TRIGGERED' if ks.triggered else 'OK'}"
+    )
+    print(
+        f"Orders: filled={portfolio.filled_count} blocked={portfolio.blocked_count} "
+        f"| Positions: {portfolio.positions or '{}'}"
+    )
+    for order in fetch_paper_orders(limit=5, db_path=db_path):
+        print(
+            f"  {order.ts_utc} | {order.status:<25} | {order.side.upper():<4} "
+            f"{order.qty:g} {order.symbol} @ {order.effective_price:.2f} (fee={order.fee_usdc:.4f})"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="quant-mvp", description="Прототип радара и риск-модуля.")
     parser.add_argument(
@@ -232,6 +279,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("report", help="Показать отчёт по последним записям SQLite.")
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
+
+    p_pbuy = sub.add_parser("paper-buy", help="Симулированная покупка по ask из SQLite.")
+    p_pbuy.add_argument("symbol", help="Пара, например BTCUSDC.")
+    p_pbuy.add_argument("qty", type=float, help="Объём базового актива.")
+    p_pbuy.add_argument("--notify", action="store_true", help="Отправить алерт при срабатывании Kill Switch.")
+
+    p_psell = sub.add_parser("paper-sell", help="Симулированная продажа по bid из SQLite.")
+    p_psell.add_argument("symbol", help="Пара, например BTCUSDC.")
+    p_psell.add_argument("qty", type=float, help="Объём базового актива.")
+    p_psell.add_argument("--notify", action="store_true", help="Отправить алерт при срабатывании Kill Switch.")
+
+    sub.add_parser("paper-status", help="Показать состояние paper-портфеля и последние ордера.")
     return parser
 
 
@@ -254,6 +313,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "demo-check":
         return run_smoke_check()
+    if args.command == "paper-buy":
+        return run_paper_order(args.symbol, "buy", args.qty, db_path=args.db, notify=args.notify)
+    if args.command == "paper-sell":
+        return run_paper_order(args.symbol, "sell", args.qty, db_path=args.db, notify=args.notify)
+    if args.command == "paper-status":
+        return run_paper_status(db_path=args.db)
     raise ValueError(f"Unknown command: {args.command!r}")
 
 
