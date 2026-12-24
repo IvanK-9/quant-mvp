@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+### Added
+- Флаг `--wallets` в команде `watch` для опроса Tron/USDT на каждом цикле.
+- Команда `alert-failure` и systemd template-юнит `deploy/quant-mvp-failure-alert@.service` с `OnFailure=` в `quant-mvp-collect.service`.
+- Обновлён `deploy/install_vps.sh` (установка обоих юнитов) и добавлены тесты `tests/test_cli.py` (всего 23 теста).
+
+### Verified
+- Локальный 2-часовой прогон `watch --interval 900 --cycles 8 --notify`: 8/8 циклов за `1h 45m 37s`, код выхода `0`, 0 ошибок; БД выросла до `market=44`, `macro=33`, `wallets=3`, `equity=3`, `paper_orders=2`.
+
 ## [0.5.0] - 2026-12-24
 ### Added
 - Комплект деплоя под Oracle Cloud VPS (Ubuntu) в `deploy/`: `quant-mvp-collect.service` (hardened oneshot systemd-юнит), `quant-mvp-collect.timer` (запуск каждые 15 мин), идемпотентный `install_vps.sh` и инструкция `deploy/README.md`.

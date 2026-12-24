@@ -2,6 +2,7 @@
 Description=quant-mvp read-only market, macro, and Tron/USDT collector
 After=network-online.target
 Wants=network-online.target
+OnFailure=quant-mvp-failure-alert@%n.service
 
 [Service]
 Type=oneshot

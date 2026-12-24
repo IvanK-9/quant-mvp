@@ -33,6 +33,9 @@ sudo journalctl -u quant-mvp-collect.service -n 50 --no-pager
 # Расписание таймера
 systemctl list-timers quant-mvp-collect.timer
 
+# Проверить алерт о падении вручную
+sudo systemctl start quant-mvp-failure-alert@quant-mvp-collect.service.service
+
 # Отчёт из накопленной SQLite-базы
 /opt/quant-mvp/.venv/bin/python -m src.main report
 /opt/quant-mvp/.venv/bin/python -m src.main demo-check

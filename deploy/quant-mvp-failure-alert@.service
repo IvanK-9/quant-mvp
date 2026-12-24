@@ -1,0 +1,14 @@
+[Unit]
+Description=Send Telegram alert when %i fails
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/quant-mvp
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/quant-mvp/.venv/bin/python -m src.main alert-failure %i --details "Check: journalctl -u %i -n 50 --no-pager"
+TimeoutStartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict

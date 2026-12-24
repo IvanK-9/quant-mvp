@@ -192,6 +192,7 @@ def run_watch(
     cycles: int,
     db_path: Path = DEFAULT_DB_PATH,
     notify: bool = False,
+    with_wallets: bool = False,
 ) -> int:
     """Периодически собирает данные; cycles=0 означает бесконечный цикл до Ctrl+C."""
     if interval_sec < 5:
@@ -201,11 +202,22 @@ def run_watch(
         while cycles == 0 or iteration < cycles:
             iteration += 1
             print(f"\n--- Cycle {iteration} ({datetime.now(timezone.utc).isoformat(timespec='seconds')}) ---")
-            run_collect(db_path=db_path, notify=notify)
+            run_collect(db_path=db_path, notify=notify, with_wallets=with_wallets)
             if cycles == 0 or iteration < cycles:
                 time.sleep(interval_sec)
     except KeyboardInterrupt:
         print("\nStopped by user.")
+    return 0
+
+
+def run_alert_failure(unit: str, details: str = "") -> int:
+    """Отправляет уведомление о падении systemd-юнита (Telegram или stdout)."""
+    ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    text = f"[ALERT] systemd unit failed: {unit} ({ts})"
+    if details.strip():
+        text += f"\n{details.strip()}"
+    print(text)
+    send_alert(text, load_settings())
     return 0
 
 
@@ -275,7 +287,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_watch = sub.add_parser("watch", help="Циклический сбор данных.")
     p_watch.add_argument("--interval", type=int, default=60, help="Интервал в секундах (>= 5).")
     p_watch.add_argument("--cycles", type=int, default=0, help="Число циклов (0 = до Ctrl+C).")
+    p_watch.add_argument("--wallets", action="store_true", help="Также опрашивать Tron/USDT кошельки.")
     p_watch.add_argument("--notify", action="store_true", help="Отправлять сводку в Telegram.")
+
+    p_fail = sub.add_parser("alert-failure", help="Отправить алерт о падении systemd-юнита.")
+    p_fail.add_argument("unit", help="Имя упавшего юнита (например quant-mvp-collect.service).")
+    p_fail.add_argument("--details", default="", help="Дополнительный текст ошибки.")
 
     sub.add_parser("report", help="Показать отчёт по последним записям SQLite.")
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
@@ -307,7 +324,10 @@ def main(argv: list[str] | None = None) -> int:
             cycles=args.cycles,
             db_path=args.db,
             notify=args.notify,
+            with_wallets=args.wallets,
         )
+    if args.command == "alert-failure":
+        return run_alert_failure(unit=args.unit, details=args.details)
     if args.command == "report":
         print(build_report(db_path=args.db))
         return 0
