@@ -184,7 +184,7 @@ def build_telegram_report(db_path: Path = DEFAULT_DB_PATH) -> str:
     # Таблица spot-пар и проверка порога безубыточности.
     signals: list[str] = []
     if pairs:
-        table_lines = ["PAIR     PRICE     Δ       24h    BE"]
+        table_lines = ["PAIR       PRICE      Δ     24h    BE"]
         for symbol, (latest, prev) in pairs.items():
             delta_pct = 0.0
             has_delta = prev is not None and prev.last_price > 0
@@ -195,10 +195,10 @@ def build_telegram_report(db_path: Path = DEFAULT_DB_PATH) -> str:
             )
             if has_delta and abs(delta_pct) >= breakeven:
                 signals.append(f"⚡ <b>{html.escape(symbol)}</b> {delta_pct:+.2f}% ≥ BE {breakeven:.2f}%")
-            d_txt = f"{delta_pct:+.2f}%" if has_delta else "  —  "
+            d_txt = f"{delta_pct:+.2f}%" if has_delta else "—"
             price_txt = f"{latest.last_price:>8.2f}" if latest.last_price >= 100 else f"{latest.last_price:>8.3f}"
             table_lines.append(
-                f"{symbol:<7}{price_txt} {d_txt:>6} {latest.change_24h_pct:>+6.2f}% {breakeven:.2f}%"
+                f"{symbol:<7} {price_txt} {d_txt:>6} {latest.change_24h_pct:>+6.2f}% {breakeven:>4.2f}%"
             )
         parts.append("\n<b>Spot · Bybit EU</b>\n<pre>" + html.escape("\n".join(table_lines)) + "</pre>")
         if signals:
