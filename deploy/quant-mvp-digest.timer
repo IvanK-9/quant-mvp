@@ -1,0 +1,9 @@
+[Unit]
+Description=Run quant-mvp analytics digest twice daily (07:00 & 19:00 UTC / 08:00 & 20:00 CET)
+
+[Timer]
+OnCalendar=*-*-* 07,19:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

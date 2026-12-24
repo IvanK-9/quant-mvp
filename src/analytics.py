@@ -1,0 +1,282 @@
+"""Периодическая аналитика по накопленной SQLite-базе и утренний/вечерний ликбез."""
+
+from __future__ import annotations
+
+import html
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from src.storage import DEFAULT_DB_PATH, _connect, init_db
+from src.trader.paper import classify_vix_regime, estimate_round_trip_breakeven_pct
+
+_OKX_MAKER_ROUND_TRIP_PCT = 0.20  # 0.10% maker * 2 (ADR-004)
+
+_LIKBEZ_LESSONS: tuple[tuple[str, str], ...] = (
+    (
+        "Спред (bps) и цена входа",
+        "1 bps = 0.01%. При покупке по рынку ты платишь ask, при продаже получаешь bid. "
+        "Чем шире спред, тем выше порог безубыточности даже без учёта комиссии.",
+    ),
+    (
+        "Maker vs Taker (ADR-004)",
+        "Рыночный ордер (taker) забирает ликвидность из стакана и стоит дороже. "
+        "Лимитный ордер (maker) на OKX EU стоит 0.10% против 0.25% на Bybit EU — разница в 2.5 раза на каждом круге.",
+    ),
+    (
+        "Размах (Range) против комиссии",
+        "Если за 12 часов пара ходит на 0.4%, а круг комиссии 0.50%, любая частая торговля "
+        "математически уходит в минус. Рабочий запас начинается от движения >= 2 × BE.",
+    ),
+    (
+        "Зачем смотреть на S&P 500, NASDAQ и VIX",
+        "Крипта часто реагирует на открытие американской сессии (14:30 UTC). "
+        "VIX < 18 — спокойный рынок, VIX >= 25 — режим повышенного риска и резких проливов.",
+    ),
+    (
+        "Копитрейдинг и ончейн-шум",
+        "Горячие кошельки бирж и пулы DEX смешивают тысячи чужих операций. "
+        "Сигнал дают только изолированные smart-money адреса и резкие перекосы притока/оттока на биржи.",
+    ),
+    (
+        "Kill Switch — защита от серии ошибок",
+        "Лимит 3% дневной и 10% общей просадки останавливает бота до того, "
+        "как одна неудачная гипотеза или сбой API сожжёт весь эксперимент.",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class PairWindowStats:
+    symbol: str
+    samples: int
+    first_price: float
+    last_price: float
+    min_price: float
+    max_price: float
+    change_pct: float
+    range_pct: float
+    avg_spread_bps: float
+    max_spread_bps: float
+    be_bybit_pct: float
+    be_okx_maker_pct: float
+
+
+@dataclass(frozen=True)
+class MacroWindowStats:
+    ticker: str
+    label: str
+    samples: int
+    first_price: float
+    last_price: float
+    change_pct: float
+
+
+def _pick_lesson(now_utc: datetime) -> tuple[str, str]:
+    slot = (now_utc.timetuple().tm_yday * 2) + (1 if now_utc.hour >= 12 else 0)
+    return _LIKBEZ_LESSONS[slot % len(_LIKBEZ_LESSONS)]
+
+
+def collect_window_stats(
+    hours: int = 12,
+    db_path: Path = DEFAULT_DB_PATH,
+    now_utc: datetime | None = None,
+) -> tuple[list[PairWindowStats], list[MacroWindowStats], dict[str, float], str, str]:
+    """Читает срез SQLite за последние N часов и считает метрики по парам, макро и кошелькам."""
+    init_db(db_path)
+    now = now_utc or datetime.now(timezone.utc)
+    since = (now - timedelta(hours=hours)).isoformat(timespec="seconds")
+
+    pair_stats: list[PairWindowStats] = []
+    macro_stats: list[MacroWindowStats] = []
+    wallet_summary = {"count": 0.0, "in_usdt": 0.0, "out_usdt": 0.0}
+    min_ts = ""
+    max_ts = ""
+
+    with _connect(db_path) as conn:
+        bounds = conn.execute(
+            "SELECT MIN(ts_utc) AS min_ts, MAX(ts_utc) AS max_ts FROM market_snapshots WHERE ts_utc >= ?",
+            (since,),
+        ).fetchone()
+        if bounds is not None:
+            min_ts = str(bounds["min_ts"] or "")
+            max_ts = str(bounds["max_ts"] or "")
+
+        symbols = [
+            str(r["symbol"])
+            for r in conn.execute(
+                "SELECT DISTINCT symbol FROM market_snapshots WHERE ts_utc >= ? ORDER BY symbol",
+                (since,),
+            ).fetchall()
+        ]
+        for sym in symbols:
+            rows = conn.execute(
+                """
+                SELECT last_price, spread_bps
+                FROM market_snapshots
+                WHERE symbol = ? AND ts_utc >= ?
+                ORDER BY id ASC
+                """,
+                (sym, since),
+            ).fetchall()
+            if not rows:
+                continue
+            prices = [float(r["last_price"]) for r in rows]
+            spreads = [float(r["spread_bps"]) for r in rows]
+            first_p = prices[0]
+            last_p = prices[-1]
+            min_p = min(prices)
+            max_p = max(prices)
+            avg_sp = sum(spreads) / len(spreads)
+            max_sp = max(spreads)
+            chg = ((last_p - first_p) / first_p) * 100.0 if first_p > 0 else 0.0
+            rng = ((max_p - min_p) / min_p) * 100.0 if min_p > 0 else 0.0
+            be_bybit = estimate_round_trip_breakeven_pct(avg_sp)
+            be_okx = round(_OKX_MAKER_ROUND_TRIP_PCT + max(0.0, avg_sp) / 100.0, 3)
+            pair_stats.append(
+                PairWindowStats(
+                    symbol=sym,
+                    samples=len(rows),
+                    first_price=first_p,
+                    last_price=last_p,
+                    min_price=min_p,
+                    max_price=max_p,
+                    change_pct=round(chg, 2),
+                    range_pct=round(rng, 2),
+                    avg_spread_bps=round(avg_sp, 2),
+                    max_spread_bps=round(max_sp, 2),
+                    be_bybit_pct=be_bybit,
+                    be_okx_maker_pct=be_okx,
+                )
+            )
+
+        tickers = [
+            (str(r["ticker"]), str(r["label"]))
+            for r in conn.execute(
+                "SELECT DISTINCT ticker, label FROM macro_snapshots WHERE ts_utc >= ? ORDER BY ticker",
+                (since,),
+            ).fetchall()
+        ]
+        for ticker, label in tickers:
+            rows = conn.execute(
+                """
+                SELECT price
+                FROM macro_snapshots
+                WHERE ticker = ? AND ts_utc >= ?
+                ORDER BY id ASC
+                """,
+                (ticker, since),
+            ).fetchall()
+            if not rows:
+                continue
+            first_p = float(rows[0]["price"])
+            last_p = float(rows[-1]["price"])
+            chg = ((last_p - first_p) / first_p) * 100.0 if first_p > 0 else 0.0
+            macro_stats.append(
+                MacroWindowStats(
+                    ticker=ticker,
+                    label=label,
+                    samples=len(rows),
+                    first_price=first_p,
+                    last_price=last_p,
+                    change_pct=round(chg, 2),
+                )
+            )
+
+        w_rows = conn.execute(
+            "SELECT direction, amount_usdt FROM wallet_events WHERE ts_utc >= ?",
+            (since,),
+        ).fetchall()
+        wallet_summary["count"] = float(len(w_rows))
+        for wr in w_rows:
+            amt = float(wr["amount_usdt"])
+            if wr["direction"] == "in":
+                wallet_summary["in_usdt"] += amt
+            else:
+                wallet_summary["out_usdt"] += amt
+
+    return pair_stats, macro_stats, wallet_summary, min_ts, max_ts
+
+
+def build_digest_html(
+    hours: int = 12,
+    db_path: Path = DEFAULT_DB_PATH,
+    now_utc: datetime | None = None,
+) -> str:
+    """Формирует аналитический разбор и мини-ликбез в формате Telegram HTML."""
+    now = now_utc or datetime.now(timezone.utc)
+    pair_stats, macro_stats, wallet_sum, min_ts, max_ts = collect_window_stats(
+        hours=hours, db_path=db_path, now_utc=now
+    )
+    session_label = "Утренний разбор" if now.hour < 13 else "Вечерний разбор"
+
+    lines: list[str] = [
+        f"📊 <b>quant-mvp · {session_label} ({hours}ч)</b>",
+        f"Окно: <code>{now.strftime('%d.%m %H:%M UTC')}</code>",
+    ]
+
+    if not pair_stats:
+        lines.append("\n<i>За выбранный период рыночных снимков в SQLite пока нет.</i>")
+        return "\n".join(lines)
+
+    samples = max(p.samples for p in pair_stats)
+    expected = max(1, hours * 4)
+    uptime_pct = min(100, round((samples / expected) * 100))
+    span = f"{min_ts[11:16]}–{max_ts[11:16]} UTC" if min_ts and max_ts else "—"
+    lines.append(f"Собрано: <b>{samples}</b> срезов ({span}, охват ~{uptime_pct}%)")
+
+    table_rows = ["PAIR       Δ%    RNG%   SPR   BE_B/O"]
+    for p in pair_stats:
+        table_rows.append(
+            f"{p.symbol:<7} {p.change_pct:>+5.2f}% {p.range_pct:>5.2f}% {p.avg_spread_bps:>4.1f} {p.be_bybit_pct:.2f}/{p.be_okx_maker_pct:.2f}"
+        )
+    lines.append("\n<b>Рынок за окно</b>\n<pre>" + html.escape("\n".join(table_rows)) + "</pre>")
+
+    # Автоматические выводы по реальным цифрам.
+    by_range = max(pair_stats, key=lambda x: x.range_pct)
+    by_spread = min(pair_stats, key=lambda x: x.avg_spread_bps)
+    beat_bybit = [p.symbol for p in pair_stats if p.range_pct >= p.be_bybit_pct]
+    beat_okx = [p.symbol for p in pair_stats if p.range_pct >= p.be_okx_maker_pct]
+
+    vix_price: float | None = None
+    if macro_stats:
+        m_txt: list[str] = []
+        for m in macro_stats:
+            if m.ticker == "^VIX":
+                vix_price = m.last_price
+            m_txt.append(f"{html.escape(m.label)} <b>{m.last_price:,.2f}</b> ({m.change_pct:+.2f}%)")
+        lines.append("\n<b>Макрофон</b>\n" + " · ".join(m_txt) + f"\nРежим VIX: <code>{classify_vix_regime(vix_price)}</code>")
+
+    w_cnt = int(wallet_sum["count"])
+    if w_cnt > 0:
+        lines.append(
+            f"\n<b>Tron USDT</b>: событий <b>{w_cnt}</b> · "
+            f"IN <b>{wallet_sum['in_usdt']:,.0f}</b> · OUT <b>{wallet_sum['out_usdt']:,.0f}</b> USDT"
+        )
+    else:
+        lines.append("\n<b>Tron USDT</b>: крупных переводов (>=1000 USDT) за окно не зафиксировано.")
+
+    lines.append("\n<b>Выводы и ориентиры</b>")
+    lines.append(
+        f"• Лидер размаха: <b>{html.escape(by_range.symbol)}</b> ({by_range.range_pct:.2f}%, "
+        f"{by_range.min_price:g}–{by_range.max_price:g})."
+    )
+    lines.append(
+        f"• Минимальный спред: <b>{html.escape(by_spread.symbol)}</b> ({by_spread.avg_spread_bps:.2f} bps)."
+    )
+    lines.append(
+        f"• Покрыли комиссию по размаху: Bybit (0.50%): "
+        f"<code>{', '.join(beat_bybit) if beat_bybit else 'нет'}</code> · "
+        f"OKX maker (0.20%): <code>{', '.join(beat_okx) if beat_okx else 'нет'}</code>."
+    )
+
+    if by_range.range_pct < 0.6:
+        lines.append("• Гипотеза: рынок в узком флэте — на текущих комиссиях лучше оставаться в режиме наблюдения.")
+    else:
+        lines.append(
+            "• Гипотеза: волатильность достаточна для лимитного входа на OKX EU при запасе хода >= 2 × BE."
+        )
+
+    lesson_title, lesson_body = _pick_lesson(now)
+    lines.append(f"\n🎓 <b>Ликбез · {html.escape(lesson_title)}</b>\n{html.escape(lesson_body)}")
+    return "\n".join(lines)

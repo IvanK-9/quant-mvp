@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.alerts import send_alert
+from src.analytics import build_digest_html
 from src.config import load_settings
 from src.radar.macro import fetch_macro_indices
 from src.radar.market import fetch_bybit_eu_tickers
@@ -409,6 +410,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_report = sub.add_parser("report", help="Показать отчёт по последним записям SQLite.")
     p_report.add_argument("--notify", action="store_true", help="Отправить HTML-сводку в Telegram.")
+
+    p_digest = sub.add_parser("digest", help="Сводный разбор за окно и мини-ликбез.")
+    p_digest.add_argument("--hours", type=int, default=12, help="Глубина выборки в часах (>= 1).")
+    p_digest.add_argument("--notify", action="store_true", help="Отправить разбор в Telegram.")
+
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
 
     p_pbuy = sub.add_parser("paper-buy", help="Симулированная покупка по ask из SQLite.")
@@ -446,6 +452,12 @@ def main(argv: list[str] | None = None) -> int:
         print(build_report(db_path=args.db))
         if args.notify:
             send_alert(build_telegram_report(db_path=args.db), load_settings(), parse_mode="HTML")
+        return 0
+    if args.command == "digest":
+        digest_html = build_digest_html(hours=max(1, args.hours), db_path=args.db)
+        print(digest_html)
+        if args.notify:
+            send_alert(digest_html, load_settings(), parse_mode="HTML")
         return 0
     if args.command == "demo-check":
         return run_smoke_check()

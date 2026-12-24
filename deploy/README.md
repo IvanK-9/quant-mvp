@@ -30,8 +30,11 @@ nano /opt/quant-mvp/.env
 sudo systemctl start quant-mvp-collect.service
 sudo journalctl -u quant-mvp-collect.service -n 50 --no-pager
 
-# Расписание таймера
-systemctl list-timers quant-mvp-collect.timer
+# Расписание таймеров (сбор каждые 15 мин + разбор в 07:00 и 19:00 UTC)
+systemctl list-timers 'quant-mvp-*'
+
+# Ручной запуск аналитического разбора
+sudo systemctl start quant-mvp-digest.service
 
 # Проверить алерт о падении вручную
 sudo systemctl start quant-mvp-failure-alert@quant-mvp-collect.service.service

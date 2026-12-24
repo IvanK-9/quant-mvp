@@ -36,14 +36,15 @@ fi
 .venv/bin/python -m unittest discover -q
 
 if command -v systemctl >/dev/null 2>&1; then
-  for unit_file in quant-mvp-collect.service quant-mvp-failure-alert@.service; do
+  for unit_file in quant-mvp-collect.service quant-mvp-digest.service quant-mvp-failure-alert@.service; do
     sed "s|/opt/quant-mvp|${APP_DIR}|g; s|^User=ubuntu$|User=${APP_USER}|; s|^Group=ubuntu$|Group=${APP_USER}|" \
       "deploy/${unit_file}" | sudo tee "/etc/systemd/system/${unit_file}" >/dev/null
   done
   sudo cp deploy/quant-mvp-collect.timer /etc/systemd/system/quant-mvp-collect.timer
+  sudo cp deploy/quant-mvp-digest.timer /etc/systemd/system/quant-mvp-digest.timer
   sudo systemctl daemon-reload
-  sudo systemctl enable --now quant-mvp-collect.timer
-  sudo systemctl status quant-mvp-collect.timer --no-pager || true
+  sudo systemctl enable --now quant-mvp-collect.timer quant-mvp-digest.timer
+  sudo systemctl status quant-mvp-collect.timer quant-mvp-digest.timer --no-pager || true
 else
   echo "systemctl not found; run manually or via cron:"
   echo "  */15 * * * * cd ${APP_DIR} && ${APP_DIR}/.venv/bin/python -m src.main collect --wallets --notify >> ${APP_DIR}/data/collector.log 2>&1"

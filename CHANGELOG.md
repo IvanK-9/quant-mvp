@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-24
+### Added
+- Модуль периодической аналитики и ликбеза `src/analytics.py` (`collect_window_stats`, `build_digest_html`): статистика за окно (`Δ%`, `Range%`, средний спред, покрытие порога Bybit EU `0.50%` vs OKX EU `0.20%`, режим VIX, потоки Tron USDT, выводы и мини-ликбез).
+- CLI-команда `digest --hours 12 --notify` в `src/main.py`.
+- Systemd-таймер `deploy/quant-mvp-digest.timer` + `deploy/quant-mvp-digest.service` (два раза в сутки: `07:00` и `19:00 UTC` / `08:00` и `20:00 CET`).
+- Юнит-тесты `tests/test_analytics.py` (всего 26 тестов без сети и ключей).
+
 ## [0.5.2] - 2026-12-24
 ### Changed
 - Оформление Telegram-алертов переведено на компактный HTML (`src/alerts.py`, `build_telegram_report` в `src/main.py`): шапка с режимом VIX и статусом риска, моноширинная таблица `<pre>` (цена, `Δ`, `24h`, `BE%`), сигнальная строка пробоя порога комиссии, кликабельные ссылки Tronscan для переводов `Tron/USDT` и компактный блок paper-риска.
