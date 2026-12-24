@@ -1,0 +1,213 @@
+"""CLI-точка входа прототипа quant-mvp (сбор данных, отчёт, Kill Switch, demo-check)."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.alerts import send_alert
+from src.config import load_settings
+from src.radar.macro import fetch_macro_indices
+from src.radar.market import fetch_bybit_eu_tickers
+from src.storage import (
+    DEFAULT_DB_PATH,
+    EquitySnapshot,
+    count_rows,
+    fetch_latest_equity,
+    fetch_latest_macro,
+    fetch_latest_market_pairs,
+    save_equity_snapshot,
+    save_macro_snapshots,
+    save_market_snapshots,
+)
+from src.trader.paper import (
+    DEFAULT_BYBIT_EU_FEE_RATE,
+    classify_vix_regime,
+    estimate_round_trip_breakeven_pct,
+    evaluate_kill_switch,
+)
+from src.trader.smoke_check import run_smoke_check
+
+_DEFAULT_PAPER_BUDGET_USDC = 1000.0
+
+
+def _ensure_utf8_stdout() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+
+
+def _ensure_initial_equity(db_path: Path) -> EquitySnapshot:
+    existing = fetch_latest_equity(db_path)
+    if existing is not None:
+        return existing
+    initial = EquitySnapshot(
+        ts_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        equity_usdc=_DEFAULT_PAPER_BUDGET_USDC,
+        daily_start_usdc=_DEFAULT_PAPER_BUDGET_USDC,
+        peak_equity_usdc=_DEFAULT_PAPER_BUDGET_USDC,
+        note="initial paper budget (ADR-001)",
+    )
+    save_equity_snapshot(initial, db_path)
+    return initial
+
+
+def build_report(db_path: Path = DEFAULT_DB_PATH) -> str:
+    """Формирует текстовую сводку по последним снимкам из SQLite."""
+    pairs = fetch_latest_market_pairs(db_path)
+    macros = fetch_latest_macro(db_path)
+    equity = _ensure_initial_equity(db_path)
+    ks = evaluate_kill_switch(
+        equity_usdc=equity.equity_usdc,
+        daily_start_usdc=equity.daily_start_usdc,
+        peak_equity_usdc=equity.peak_equity_usdc,
+    )
+    counts = count_rows(db_path)
+
+    lines: list[str] = [
+        "=== quant-mvp snapshot ===",
+        f"DB: {db_path}",
+    ]
+
+    lines.append("\n[Crypto Spot — Bybit EU Public]")
+    if not pairs:
+        lines.append("  (нет данных — запусти collect)")
+    for symbol, (latest, prev) in pairs.items():
+        delta_str = ""
+        if prev is not None and prev.last_price > 0:
+            delta_pct = ((latest.last_price - prev.last_price) / prev.last_price) * 100.0
+            delta_str = f" | d={delta_pct:+.3f}%"
+        breakeven = estimate_round_trip_breakeven_pct(
+            latest.spread_bps, DEFAULT_BYBIT_EU_FEE_RATE
+        )
+        lines.append(
+            f"  {symbol:<8} {latest.last_price:>10.2f} "
+            f"| 24h={latest.change_24h_pct:+.2f}% "
+            f"| spread={latest.spread_bps:.2f} bps "
+            f"| breakeven={breakeven:.3f}%{delta_str}"
+        )
+
+    lines.append("\n[Macro Indices]")
+    vix_price: float | None = None
+    if not macros:
+        lines.append("  (нет данных)")
+    for item in macros:
+        if item.ticker == "^VIX":
+            vix_price = item.price
+        chg = f"{item.change_pct:+.2f}%" if item.change_pct is not None else "n/a"
+        lines.append(f"  {item.label:<8} {item.price:>10.2f} | day={chg} | ts={item.ts_utc}")
+    lines.append(f"  VIX regime: {classify_vix_regime(vix_price)}")
+
+    lines.append("\n[Risk & Kill Switch]")
+    status_label = "TRIGGERED" if ks.triggered else "OK"
+    lines.append(
+        f"  Equity: {equity.equity_usdc:.2f} USDC "
+        f"| day_dd={ks.daily_drawdown_pct:.2f}% "
+        f"| total_dd={ks.total_drawdown_pct:.2f}% "
+        f"| status={status_label}"
+    )
+    if ks.reasons:
+        lines.append(f"  Reasons: {', '.join(ks.reasons)}")
+
+    lines.append(
+        f"\n[SQLite rows] market={counts['market_snapshots']} "
+        f"macro={counts['macro_snapshots']} "
+        f"equity={counts['equity_snapshots']} "
+        f"paper_orders={counts['paper_orders']}"
+    )
+    return "\n".join(lines)
+
+
+def run_collect(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
+    """Собирает один срез рынка и макроиндексов в SQLite и печатает отчёт."""
+    market_rows = fetch_bybit_eu_tickers()
+    saved_market = save_market_snapshots(market_rows, db_path)
+
+    macro_rows, macro_errors = fetch_macro_indices()
+    saved_macro = save_macro_snapshots(macro_rows, db_path)
+
+    print(f"Collected: market={saved_market} macro={saved_macro}")
+    for err in macro_errors:
+        print(f"  [warn] macro: {err}")
+
+    report = build_report(db_path)
+    print(report)
+
+    if notify:
+        settings = load_settings()
+        send_alert(report, settings)
+    return 0
+
+
+def run_watch(
+    interval_sec: int,
+    cycles: int,
+    db_path: Path = DEFAULT_DB_PATH,
+    notify: bool = False,
+) -> int:
+    """Периодически собирает данные; cycles=0 означает бесконечный цикл до Ctrl+C."""
+    if interval_sec < 5:
+        raise ValueError("interval должен быть >= 5 секунд.")
+    iteration = 0
+    try:
+        while cycles == 0 or iteration < cycles:
+            iteration += 1
+            print(f"\n--- Cycle {iteration} ({datetime.now(timezone.utc).isoformat(timespec='seconds')}) ---")
+            run_collect(db_path=db_path, notify=notify)
+            if cycles == 0 or iteration < cycles:
+                time.sleep(interval_sec)
+    except KeyboardInterrupt:
+        print("\nStopped by user.")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="quant-mvp", description="Прототип радара и риск-модуля.")
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=DEFAULT_DB_PATH,
+        help=f"Путь к SQLite-базе (по умолчанию {DEFAULT_DB_PATH}).",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_collect = sub.add_parser("collect", help="Один прогон сбора данных в SQLite и вывод сводки.")
+    p_collect.add_argument("--notify", action="store_true", help="Отправить отчёт в Telegram (если настроен .env).")
+
+    p_watch = sub.add_parser("watch", help="Циклический сбор данных.")
+    p_watch.add_argument("--interval", type=int, default=60, help="Интервал в секундах (>= 5).")
+    p_watch.add_argument("--cycles", type=int, default=0, help="Число циклов (0 = до Ctrl+C).")
+    p_watch.add_argument("--notify", action="store_true", help="Отправлять сводку в Telegram.")
+
+    sub.add_parser("report", help="Показать отчёт по последним записям SQLite.")
+    sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdout()
+    args = build_parser().parse_args(argv)
+    if args.command == "collect":
+        return run_collect(db_path=args.db, notify=args.notify)
+    if args.command == "watch":
+        return run_watch(
+            interval_sec=args.interval,
+            cycles=args.cycles,
+            db_path=args.db,
+            notify=args.notify,
+        )
+    if args.command == "report":
+        print(build_report(db_path=args.db))
+        return 0
+    if args.command == "demo-check":
+        return run_smoke_check()
+    raise ValueError(f"Unknown command: {args.command!r}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

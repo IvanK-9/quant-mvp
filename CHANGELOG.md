@@ -1,0 +1,35 @@
+# Changelog
+
+Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версионирование — SemVer (`v0.x.y`).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-24
+### Added
+- SQLite-хранилище `src/storage.py` (`market_snapshots`, `macro_snapshots`, `equity_snapshots`, `paper_orders`) с корректным закрытием соединений.
+- Сборщик живых spot-котировок Bybit EU public `src/radar/market.py` (`BTCUSDC`, `BTCEUR`, `ETHUSDC`, `SOLUSDC`, расчёт `spread_bps`).
+- Сборщик фоновых индексов `src/radar/macro.py` (S&P 500 `^GSPC`, NASDAQ `^IXIC`, VIX `^VIX` через Yahoo Finance chart API, изоляция ошибок по тикерам).
+- Отправка сводок `src/alerts.py` (Telegram при наличии `TG_TOKEN`/`CHAT_ID`, иначе `dry-run` в stdout).
+- Модуль оценки рисков `src/trader/paper.py` (Kill Switch `3%` / `10%`, расчёт `breakeven%` с комиссией `0.25%` на сторону, классификация режима VIX).
+- Единый CLI `src/main.py` (`collect`, `watch`, `report`, `demo-check`).
+- 8 новых юнит-тестов (`tests/test_radar.py`, `tests/test_storage_and_paper.py`), всего 15 тестов без сети и ключей.
+
+### Verified
+- Живой 2-цикловый прогон `watch --interval 6 --cycles 2 --notify` записал `market=8`, `macro=6`, `equity=1` в `data/quant_mvp.db` и показал дельту, спред и `breakeven%`.
+- `demo-check` подтвердил `Balances [bybit_transaction_log]: {'BTC': '1', 'ETH': '1', 'USDC': '50000', 'USDT': '50000'}`.
+
+## [0.1.0] - 2026-12-23
+### Added
+- Каркас Python 3.11+ и документы управления: `BACKLOG.md`, `DECISIONS.md` (`ADR-001`..`ADR-003`), `RISK_RULES.md`, `WEEKLY_LOG.md`.
+- Конфигурация `src/config.py` с безопасными дефолтами (`USE_TESTNET=true`, `USE_DEMO=true`, `EXCHANGE_HOSTNAME=bybit.eu`).
+- Безопасная фабрика CCXT-клиента `src/trader/client.py` с блокировкой mainnet (`SafetyGuardError`).
+- Fallback-чтение балансов через `/v5/account/transaction-log` для Bybit EU Demo (`fetch_account_balances`).
+- Read-only диагностика `src/trader/smoke_check.py`.
+- Юнит-тесты `tests/test_config.py` и `tests/test_client.py` (7 тестов, без сети и ключей).
+- GitHub Actions CI (`compileall` + `unittest` на Python 3.12).
+- Документация `docs/ARCHITECTURE.md` и `docs/OPERATIONS.md`.
+
+### Known Limitations
+- На `api-demo.bybit.eu` роуты `/v5/account/wallet-balance`, `/v5/user/query-api` и `/v5/asset/transfer/query-account-coins-balance` возвращают HTTP `404` даже без ключа.
+- Пары `BTC/USDT` на Bybit EU нет (MiCA); базовые пары — `BTC/USDC`, `BTC/EUR`, `ETH/USDC`, `SOL/USDC`.
+- Spot-комиссия на демо-счёте составляет `0.25%` maker / `0.25%` taker (`0.50%` круг).
