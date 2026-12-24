@@ -1,12 +1,13 @@
 # Backlog
 
 ## In Progress
-- [ ] Подготовка к деплою на Oracle Cloud VPS и прогону 14 дней на бумаге.
+- [ ] Прогон 14 дней на Oracle Cloud VPS (ожидает секретов и IP-привязанного ключа).
 
 ## To Do
-- [ ] Подключить `TG_TOKEN`, `CHAT_ID` и при желании `TRONGRID_API_KEY` в `.env` на VPS.
-- [ ] Перевыпустить demo-ключ Bybit EU с привязкой к IP сервера.
-- [ ] Добавить CCXT-исполнение demo-ордеров после валидации 14-дневного paper-прогона.
+- [ ] Заполнить `TG_TOKEN`, `CHAT_ID` и при желании `TRONGRID_API_KEY` в `.env` на VPS.
+- [ ] Перевыпустить demo-ключ Bybit EU с привязкой к IP сервера и удалить старый.
+- [ ] Сравнить и при необходимости подключить OKX EU Demo (`ADR-004`).
+- [ ] Добавить CCXT-исполнение demo-ордеров после валидации 14-дневного прогона.
 
 ## Done
 - [x] Создание репозитория.
@@ -20,3 +21,5 @@
 - [x] CLI-прототип (`collect`, `watch`, `report`, `demo-check`), оценка Kill Switch и `breakeven%` (`v0.2.0`).
 - [x] Модуль радара криптокошельков (Tron/USDT + Telegram dry-run/alerts + SQLite дедупликация + фильтр `Transfer`, `v0.3.0`).
 - [x] Paper-исполнитель с учётом `bid/ask`, комиссий `0.25%` и блокировкой ордеров по Kill Switch (`v0.4.0`).
+- [x] Сравнение комиссий Bybit EU vs OKX EU (`ADR-004`).
+- [x] Комплект деплоя `deploy/` (systemd service/timer, `install_vps.sh`, runbook, `v0.5.0`).

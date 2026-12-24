@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+### Added
+- Комплект деплоя под Oracle Cloud VPS (Ubuntu) в `deploy/`: `quant-mvp-collect.service` (hardened oneshot systemd-юнит), `quant-mvp-collect.timer` (запуск каждые 15 мин), идемпотентный `install_vps.sh` и инструкция `deploy/README.md`.
+- `.gitattributes` с принудительными окончаниями строк `LF` для `*.sh`, `*.service`, `*.timer`.
+- Зафиксирован `ADR-004` (сравнение комиссий spot Bybit EU `0.25%` vs OKX EU `0.08%–0.20%`).
+
 ## [0.4.0] - 2026-12-24
 ### Added
 - Paper-исполнитель ордеров `src/trader/executor.py` (`compute_portfolio`, `submit_paper_order`) с исполнением по реальному `ask` (покупка) и `bid` (продажа), учётом комиссии `0.25%` на сторону и блокировкой новых ордеров при срабатывании Kill Switch (`BLOCKED_KILL_SWITCH`).

@@ -4,7 +4,7 @@
 
 Каркас системы мониторинга рынка (Bybit EU public + макроиндексы) и безопасного тестирования торгового исполнителя в режиме Demo Trading под регуляторику ЕС/MiCA.
 
-- Текущая версия: `v0.4.0` (следующая: `v1.0.0` — деплой на Oracle Cloud VPS и 14-дневный прогон).
+- Текущая версия: `v0.5.0` (следующая: `v1.0.0` — 14-дневный прогон на Oracle Cloud VPS).
 - Режим работы: строго `USE_TESTNET=true` / `USE_DEMO=true` до завершения 14-дневного прогона без сбоев.
 
 ## Архитектура
@@ -35,6 +35,7 @@ flowchart LR
 | `src/trader/executor.py` | Done | Paper-ордера по `bid/ask`, комиссии, блок при Kill Switch |
 | `src/trader/smoke_check.py` | Done | Read-only проверка биржи (`BTC/USDC`, комиссии, балансы) |
 | `src/main.py` | Done | CLI: `collect`, `wallets`, `watch`, `report`, `demo-check`, `paper-*` |
+| `deploy/` | Done | Systemd-юнит, таймер (15 мин), `install_vps.sh` для Oracle Cloud VPS |
 
 ## Быстрый старт
 

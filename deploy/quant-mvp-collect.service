@@ -1,0 +1,17 @@
+[Unit]
+Description=quant-mvp read-only market, macro, and Tron/USDT collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/quant-mvp
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/quant-mvp/.venv/bin/python -m src.main collect --wallets --notify
+TimeoutStartSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quant-mvp/data

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run quant-mvp collector every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+RandomizedDelaySec=15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
