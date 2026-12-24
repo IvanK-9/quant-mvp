@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from src.main import build_parser, run_alert_failure
+from src.main import build_parser, build_telegram_report, run_alert_failure
+from src.storage import (
+    MacroSnapshot,
+    MarketSnapshot,
+    WalletEvent,
+    save_macro_snapshots,
+    save_market_snapshots,
+    save_wallet_events,
+)
 
 
 class CliTests(unittest.TestCase):
@@ -26,6 +36,78 @@ class CliTests(unittest.TestCase):
         sent_text = mock_send.call_args.args[0]
         self.assertIn("quant-mvp-collect.service", sent_text)
         self.assertIn("network timeout", sent_text)
+        self.assertEqual(mock_send.call_args.kwargs.get("parse_mode"), "HTML")
+
+    def test_build_telegram_report_formats_table_signal_and_tronscan(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "tg.db"
+            save_market_snapshots(
+                [
+                    MarketSnapshot(
+                        ts_utc="2026-12-24T09:00:00+00:00",
+                        exchange="bybit.eu",
+                        symbol="ETHUSDC",
+                        last_price=1500.0,
+                        bid_price=1499.9,
+                        ask_price=1500.1,
+                        spread_bps=1.33,
+                        volume_24h=1000.0,
+                        change_24h_pct=1.0,
+                    )
+                ],
+                db,
+            )
+            save_market_snapshots(
+                [
+                    MarketSnapshot(
+                        ts_utc="2026-12-24T09:15:00+00:00",
+                        exchange="bybit.eu",
+                        symbol="ETHUSDC",
+                        last_price=1512.0,
+                        bid_price=1511.9,
+                        ask_price=1512.1,
+                        spread_bps=1.32,
+                        volume_24h=1200.0,
+                        change_24h_pct=1.8,
+                    )
+                ],
+                db,
+            )
+            save_macro_snapshots(
+                [
+                    MacroSnapshot(
+                        ts_utc="2026-12-24T09:15:00+00:00",
+                        ticker="^VIX",
+                        label="VIX",
+                        price=15.6,
+                        prev_close=15.7,
+                        change_pct=-0.64,
+                        currency="USD",
+                    )
+                ],
+                db,
+            )
+            save_wallet_events(
+                [
+                    WalletEvent(
+                        ts_utc="2026-12-24T09:10:00+00:00",
+                        wallet="TKzxdSv2FZKQrEqkKVgp5DcwEXBEKMg2Ax",
+                        tx_id="ad1bd29c85abcdef",
+                        direction="in",
+                        amount_usdt=1291.0,
+                        sender="TSender",
+                        recipient="TKzxdSv2FZKQrEqkKVgp5DcwEXBEKMg2Ax",
+                    )
+                ],
+                db,
+            )
+
+            html_msg = build_telegram_report(db)
+            self.assertIn("<pre>", html_msg)
+            self.assertIn("🟢 calm", html_msg)
+            self.assertIn("⚡ <b>ETHUSDC</b> +0.80%", html_msg)
+            self.assertIn("https://tronscan.org/#/transaction/ad1bd29c85abcdef", html_msg)
+            self.assertIn("Equity: <b>1000.00 USDC</b>", html_msg)
 
 
 if __name__ == "__main__":

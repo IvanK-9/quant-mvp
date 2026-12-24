@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import sys
 import time
 from datetime import datetime, timezone
@@ -135,6 +136,112 @@ def build_report(db_path: Path = DEFAULT_DB_PATH) -> str:
     return "\n".join(lines)
 
 
+def _vix_badge(vix_price: float | None) -> str:
+    if vix_price is None:
+        return "⚪ VIX n/a"
+    if vix_price < 18.0:
+        return "🟢 calm"
+    if vix_price < 25.0:
+        return "🟡 elevated"
+    return "🔴 stress"
+
+
+def _fmt_wallet_tg(ev: object) -> str:
+    # ev — WalletEvent
+    arrow = "↓ IN" if ev.direction == "in" else "↑ OUT"  # type: ignore[attr-defined]
+    short_addr = f"{ev.wallet[:6]}…{ev.wallet[-4:]}"  # type: ignore[attr-defined]
+    short_tx = html.escape(ev.tx_id[:8])  # type: ignore[attr-defined]
+    url = f"https://tronscan.org/#/transaction/{html.escape(ev.tx_id)}"  # type: ignore[attr-defined]
+    ts_short = html.escape(ev.ts_utc[5:16].replace("T", " "))  # type: ignore[attr-defined]
+    return (
+        f"• {arrow} <b>{ev.amount_usdt:,.0f} USDT</b> · "  # type: ignore[attr-defined]
+        f"<code>{html.escape(short_addr)}</code> · "
+        f'<a href="{url}">{short_tx}</a> · {ts_short} UTC'
+    )
+
+
+def build_telegram_report(db_path: Path = DEFAULT_DB_PATH) -> str:
+    """Формирует компактную HTML-сводку для Telegram с таблицей, сигналом и ссылками."""
+    pairs = fetch_latest_market_pairs(db_path)
+    macros = fetch_latest_macro(db_path)
+    _ensure_initial_equity(db_path)
+    portfolio = compute_portfolio(db_path=db_path)
+    ks = portfolio.kill_switch
+    counts = count_rows(db_path)
+
+    vix_price: float | None = None
+    for item in macros:
+        if item.ticker == "^VIX":
+            vix_price = item.price
+
+    ks_badge = "🛑 STOP" if ks.triggered else "✅ OK"
+    now_hm = datetime.now(timezone.utc).strftime("%d.%m %H:%M UTC")
+    parts: list[str] = [
+        f"<b>quant-mvp</b> · {now_hm}",
+        f"Рынок: {_vix_badge(vix_price)} · Риск: {ks_badge}",
+    ]
+
+    # Таблица spot-пар и проверка порога безубыточности.
+    signals: list[str] = []
+    if pairs:
+        table_lines = ["PAIR     PRICE     Δ       24h    BE"]
+        for symbol, (latest, prev) in pairs.items():
+            delta_pct = 0.0
+            has_delta = prev is not None and prev.last_price > 0
+            if has_delta and prev is not None:
+                delta_pct = ((latest.last_price - prev.last_price) / prev.last_price) * 100.0
+            breakeven = estimate_round_trip_breakeven_pct(
+                latest.spread_bps, DEFAULT_BYBIT_EU_FEE_RATE
+            )
+            if has_delta and abs(delta_pct) >= breakeven:
+                signals.append(f"⚡ <b>{html.escape(symbol)}</b> {delta_pct:+.2f}% ≥ BE {breakeven:.2f}%")
+            d_txt = f"{delta_pct:+.2f}%" if has_delta else "  —  "
+            price_txt = f"{latest.last_price:>8.2f}" if latest.last_price >= 100 else f"{latest.last_price:>8.3f}"
+            table_lines.append(
+                f"{symbol:<7}{price_txt} {d_txt:>6} {latest.change_24h_pct:>+6.2f}% {breakeven:.2f}%"
+            )
+        parts.append("\n<b>Spot · Bybit EU</b>\n<pre>" + html.escape("\n".join(table_lines)) + "</pre>")
+        if signals:
+            parts.append("Сигнал: " + " · ".join(signals))
+        else:
+            parts.append("<i>Движение ниже порога комиссии (~0.50%).</i>")
+    else:
+        parts.append("\n<b>Spot · Bybit EU</b>\n<i>Нет данных.</i>")
+
+    if macros:
+        macro_items: list[str] = []
+        for item in macros:
+            chg = f" ({item.change_pct:+.2f}%)" if item.change_pct is not None else ""
+            macro_items.append(f"{html.escape(item.label)}: <b>{item.price:,.2f}</b>{chg}")
+        parts.append("\n<b>Макро</b>\n" + " · ".join(macro_items))
+
+    wallet_events = fetch_recent_wallet_events(limit=3, db_path=db_path)
+    if wallet_events:
+        parts.append("\n<b>Tron USDT</b>\n" + "\n".join(_fmt_wallet_tg(ev) for ev in wallet_events))
+
+    pos_part = ""
+    if portfolio.positions:
+        pos_str = ", ".join(f"{html.escape(s)}={q:g}" for s, q in sorted(portfolio.positions.items()))
+        pos_part = f"\nПозиции: <code>{pos_str}</code>"
+    reason_part = ""
+    if ks.reasons:
+        reason_part = "\nПричина: " + html.escape("; ".join(ks.reasons))
+
+    parts.append(
+        "\n<b>Риск · Paper</b>\n"
+        f"Equity: <b>{portfolio.equity_usdc:.2f} USDC</b> "
+        f"(кэш {portfolio.cash_usdc:.2f}, ком. {portfolio.total_fees_usdc:.2f})\n"
+        f"Просадка: день <code>{ks.daily_drawdown_pct:.2f}%</code> · общая <code>{ks.total_drawdown_pct:.2f}%</code>"
+        f"{pos_part}{reason_part}"
+    )
+
+    parts.append(
+        f"\n<code>SQLite: m={counts['market_snapshots']} · i={counts['macro_snapshots']} "
+        f"· w={counts['wallet_events']} · o={counts['paper_orders']}</code>"
+    )
+    return "\n".join(parts)
+
+
 def run_wallets(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
     """Собирает переводы USDT TRC-20 с дедупликацией в SQLite."""
     settings = load_settings()
@@ -155,7 +262,7 @@ def run_wallets(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
         line = format_wallet_event(ev)
         print(f"  NEW {line}")
         if notify:
-            send_alert(f"USDT Whale Radar\n{line}", settings)
+            send_alert(f"<b>USDT Whale Radar</b>\n{_fmt_wallet_tg(ev)}", settings, parse_mode="HTML")
     return 0
 
 
@@ -183,7 +290,7 @@ def run_collect(
 
     if notify:
         settings = load_settings()
-        send_alert(report, settings)
+        send_alert(build_telegram_report(db_path), settings, parse_mode="HTML")
     return 0
 
 
@@ -213,11 +320,17 @@ def run_watch(
 def run_alert_failure(unit: str, details: str = "") -> int:
     """Отправляет уведомление о падении systemd-юнита (Telegram или stdout)."""
     ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    text = f"[ALERT] systemd unit failed: {unit} ({ts})"
+    plain = f"[ALERT] systemd unit failed: {unit} ({ts})"
+    tg_text = (
+        f"🚨 <b>systemd failure</b>\n"
+        f"Юнит: <code>{html.escape(unit)}</code>\n"
+        f"Время: <code>{html.escape(ts)}</code>"
+    )
     if details.strip():
-        text += f"\n{details.strip()}"
-    print(text)
-    send_alert(text, load_settings())
+        plain += f"\n{details.strip()}"
+        tg_text += f"\n<code>{html.escape(details.strip())}</code>"
+    print(plain)
+    send_alert(tg_text, load_settings(), parse_mode="HTML")
     return 0
 
 
@@ -294,7 +407,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_fail.add_argument("unit", help="Имя упавшего юнита (например quant-mvp-collect.service).")
     p_fail.add_argument("--details", default="", help="Дополнительный текст ошибки.")
 
-    sub.add_parser("report", help="Показать отчёт по последним записям SQLite.")
+    p_report = sub.add_parser("report", help="Показать отчёт по последним записям SQLite.")
+    p_report.add_argument("--notify", action="store_true", help="Отправить HTML-сводку в Telegram.")
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
 
     p_pbuy = sub.add_parser("paper-buy", help="Симулированная покупка по ask из SQLite.")
@@ -330,6 +444,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_alert_failure(unit=args.unit, details=args.details)
     if args.command == "report":
         print(build_report(db_path=args.db))
+        if args.notify:
+            send_alert(build_telegram_report(db_path=args.db), load_settings(), parse_mode="HTML")
         return 0
     if args.command == "demo-check":
         return run_smoke_check()
