@@ -1,12 +1,13 @@
 # Backlog
 
 ## In Progress
-- [ ] Прогон 14 дней на Oracle Cloud VPS (ожидает секретов и IP-привязанного ключа).
+- [ ] Прогон 14 дней на Oracle Cloud VPS (`eu-stockholm-1`, таймер каждые 15 мин).
 
 ## To Do
-- [ ] Заполнить `TG_TOKEN`, `CHAT_ID` и при желании `TRONGRID_API_KEY` в `.env` на VPS.
+- [ ] Подключить `OKX EU Demo` (`ccxt.myokx`, `eea.okx.com`) вторым адаптером (`v0.6.0`).
 - [ ] Перевыпустить demo-ключ Bybit EU с привязкой к IP сервера и удалить старый.
-- [ ] Сравнить и при необходимости подключить OKX EU Demo (`ADR-004`).
+- [ ] При появлении `429` добавить `TRONGRID_API_KEY` в `.env` на VPS.
+- [ ] Закрыть 4 организационных вопроса из `ADR-001` до перехода на микро-бюджет.
 - [ ] Добавить CCXT-исполнение demo-ордеров после валидации 14-дневного прогона.
 
 ## Done
@@ -22,4 +23,5 @@
 - [x] Модуль радара криптокошельков (Tron/USDT + Telegram dry-run/alerts + SQLite дедупликация + фильтр `Transfer`, `v0.3.0`).
 - [x] Paper-исполнитель с учётом `bid/ask`, комиссий `0.25%` и блокировкой ордеров по Kill Switch (`v0.4.0`).
 - [x] Сравнение комиссий Bybit EU vs OKX EU (`ADR-004`).
-- [x] Комплект деплоя `deploy/` (systemd service/timer, `install_vps.sh`, runbook, `v0.5.0`).
+- [x] Комплект деплоя `deploy/` (systemd service/timer, `OnFailure` алерт, `install_vps.sh`, runbook, `v0.5.0`–`v0.5.1`).
+- [x] HTML-оформление Telegram-алертов и запуск 24/7 на Oracle Cloud VPS (`TG_TOKEN` / `CHAT_ID`, `v0.5.2`).
