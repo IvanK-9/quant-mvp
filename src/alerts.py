@@ -35,5 +35,6 @@ def send_alert(
 
     url = TELEGRAM_API_URL.format(token=settings.tg_token)
     response = requests.post(url, json=payload, timeout=timeout)
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError(f"Telegram API error {response.status_code}: {response.text[:300]}")
     return True

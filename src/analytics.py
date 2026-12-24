@@ -245,7 +245,11 @@ def build_digest_html(
             if m.ticker == "^VIX":
                 vix_price = m.last_price
             m_txt.append(f"{html.escape(m.label)} <b>{m.last_price:,.2f}</b> ({m.change_pct:+.2f}%)")
-        lines.append("\n<b>Макрофон</b>\n" + " · ".join(m_txt) + f"\nРежим VIX: <code>{classify_vix_regime(vix_price)}</code>")
+        lines.append(
+            "\n<b>Макрофон</b>\n"
+            + " · ".join(m_txt)
+            + f"\nРежим VIX: <code>{html.escape(classify_vix_regime(vix_price))}</code>"
+        )
 
     w_cnt = int(wallet_sum["count"])
     if w_cnt > 0:
@@ -254,7 +258,7 @@ def build_digest_html(
             f"IN <b>{wallet_sum['in_usdt']:,.0f}</b> · OUT <b>{wallet_sum['out_usdt']:,.0f}</b> USDT"
         )
     else:
-        lines.append("\n<b>Tron USDT</b>: крупных переводов (>=1000 USDT) за окно не зафиксировано.")
+        lines.append("\n<b>Tron USDT</b>: крупных переводов (&gt;=1000 USDT) за окно не зафиксировано.")
 
     lines.append("\n<b>Выводы и ориентиры</b>")
     lines.append(
@@ -274,7 +278,7 @@ def build_digest_html(
         lines.append("• Гипотеза: рынок в узком флэте — на текущих комиссиях лучше оставаться в режиме наблюдения.")
     else:
         lines.append(
-            "• Гипотеза: волатильность достаточна для лимитного входа на OKX EU при запасе хода >= 2 × BE."
+            "• Гипотеза: волатильность достаточна для лимитного входа на OKX EU при запасе хода &gt;= 2 × BE."
         )
 
     lesson_title, lesson_body = _pick_lesson(now)

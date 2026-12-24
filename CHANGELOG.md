@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-24
+### Fixed
+- Экранирование `classify_vix_regime` (`&lt;18`) и `&gt;=` в `src/analytics.py` для корректного разбора HTML Telegram API.
+- `src/alerts.py`: при ошибке Telegram API выбрасывается `RuntimeError` с телом ответа без URL/токена бота в traceback.
+
 ## [0.5.3] - 2026-12-24
 ### Added
 - Модуль периодической аналитики и ликбеза `src/analytics.py` (`collect_window_stats`, `build_digest_html`): статистика за окно (`Δ%`, `Range%`, средний спред, покрытие порога Bybit EU `0.50%` vs OKX EU `0.20%`, режим VIX, потоки Tron USDT, выводы и мини-ликбез).

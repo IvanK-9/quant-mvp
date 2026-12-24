@@ -126,6 +126,8 @@ class AnalyticsTests(unittest.TestCase):
             self.assertIn("Лидер размаха: <b>BTCUSDC</b>", digest)
             self.assertIn("IN <b>2,500</b>", digest)
             self.assertIn("🎓 <b>Ликбез", digest)
+            self.assertNotIn("(<18)", digest)
+            self.assertIn("(&lt;18)", digest)
 
 
 if __name__ == "__main__":
