@@ -128,6 +128,29 @@ class AnalyticsTests(unittest.TestCase):
             self.assertIn("🎓 <b>Ликбез", digest)
             self.assertNotIn("(<18)", digest)
             self.assertIn("(&lt;18)", digest)
+            self.assertNotIn("OKX EU Demo · 2-я линия", digest)
+
+            okx_db = Path(tmp) / "okx_demo.db"
+            save_market_snapshots(
+                [
+                    MarketSnapshot(
+                        ts_utc="2026-12-24T18:45:00+00:00",
+                        exchange="okx.eu.demo",
+                        symbol="BTCUSDC",
+                        last_price=49343.0,
+                        bid_price=49340.0,
+                        ask_price=49346.0,
+                        spread_bps=1.22,
+                        volume_24h=1_000_000.0,
+                        change_24h_pct=0.2,
+                    ),
+                ],
+                okx_db,
+            )
+            digest_with_okx = build_digest_html(hours=12, db_path=db, now_utc=now, okx_db_path=okx_db)
+            self.assertIn("OKX EU Demo · 2-я линия (1 пар)", digest_with_okx)
+            self.assertIn("BTCUSDC", digest_with_okx)
+            self.assertIn("Мин. спред: <b>BTCUSDC</b>", digest_with_okx)
 
 
 if __name__ == "__main__":

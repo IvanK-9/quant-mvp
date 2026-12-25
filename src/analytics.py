@@ -202,6 +202,7 @@ def build_digest_html(
     hours: int = 12,
     db_path: Path = DEFAULT_DB_PATH,
     now_utc: datetime | None = None,
+    okx_db_path: Path | None = None,
 ) -> str:
     """Формирует аналитический разбор и мини-ликбез в формате Telegram HTML."""
     now = now_utc or datetime.now(timezone.utc)
@@ -231,6 +232,29 @@ def build_digest_html(
             f"{p.symbol:<7} {p.change_pct:>+5.2f}% {p.range_pct:>5.2f}% {p.avg_spread_bps:>4.1f} {p.be_bybit_pct:.2f}/{p.be_okx_maker_pct:.2f}"
         )
     lines.append("\n<b>Рынок за окно</b>\n<pre>" + html.escape("\n".join(table_rows)) + "</pre>")
+
+    resolved_okx_db = okx_db_path if okx_db_path is not None else db_path.parent / "okx_demo.db"
+    if resolved_okx_db.exists():
+        okx_pairs, _, _, okx_min_ts, okx_max_ts = collect_window_stats(
+            hours=hours, db_path=resolved_okx_db, now_utc=now
+        )
+        if okx_pairs:
+            okx_samples = max(p.samples for p in okx_pairs)
+            okx_span = f"{okx_min_ts[11:16]}–{okx_max_ts[11:16]} UTC" if okx_min_ts and okx_max_ts else "—"
+            okx_rows = ["PAIR       Δ%     RNG%    SPR   BE_M"]
+            for p in okx_pairs:
+                okx_rows.append(
+                    f"{p.symbol:<8} {p.change_pct:>+6.2f}% {p.range_pct:>5.2f}% {p.avg_spread_bps:>5.1f}  {p.be_okx_maker_pct:.2f}"
+                )
+            okx_best_sp = min(okx_pairs, key=lambda x: x.avg_spread_bps)
+            okx_best_rng = max(okx_pairs, key=lambda x: x.range_pct)
+            lines.append(
+                f"\n<b>OKX EU Demo · 2-я линия ({len(okx_pairs)} пар)</b>\n"
+                f"Собрано: <b>{okx_samples}</b> срезов ({okx_span})\n"
+                "<pre>" + html.escape("\n".join(okx_rows)) + "</pre>\n"
+                f"Мин. спред: <b>{html.escape(okx_best_sp.symbol)}</b> ({okx_best_sp.avg_spread_bps:.2f} bps) · "
+                f"Макс. размах: <b>{html.escape(okx_best_rng.symbol)}</b> ({okx_best_rng.range_pct:.2f}%)"
+            )
 
     # Автоматические выводы по реальным цифрам.
     by_range = max(pair_stats, key=lambda x: x.range_pct)
