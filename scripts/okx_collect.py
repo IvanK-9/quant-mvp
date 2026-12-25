@@ -12,7 +12,7 @@ from src.radar.okx_market import (
     OKX_EU_DEFAULT_SYMBOLS,
     fetch_okx_eu_tickers,
 )
-from src.storage import get_table_counts, save_market_snapshots
+from src.storage import count_rows, save_market_snapshots
 
 BASE_DIR: Path = Path(__file__).resolve().parent.parent
 DEFAULT_OKX_DB_PATH: Path = BASE_DIR / "data" / "okx_demo.db"
@@ -25,7 +25,7 @@ def main() -> int:
 
     rows = fetch_okx_eu_tickers(symbols=OKX_EU_DEFAULT_SYMBOLS, hostname=hostname, sandbox=True)
     saved = save_market_snapshots(rows, db_path=db_path)
-    counts = get_table_counts(db_path=db_path)
+    counts = count_rows(db_path=db_path)
 
     print(f"OKX EU Demo collected: {saved} | db={db_path} | total_rows={counts['market_snapshots']}")
     for row in rows:
