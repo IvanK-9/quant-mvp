@@ -59,7 +59,7 @@ def create_exchange_client(settings: Settings) -> ccxt.Exchange:
     client: ccxt.Exchange = exchange_cls(params)
 
     if settings.use_demo:
-        if hasattr(client, "enable_demo_trading"):
+        if hasattr(client, "enable_demo_trading") and "demo" in getattr(client, "urls", {}):
             client.enable_demo_trading(True)
         else:
             client.set_sandbox_mode(True)

@@ -103,6 +103,26 @@ class ClientBalanceTests(unittest.TestCase):
         with self.assertRaises(ccxt.ExchangeNotAvailable):
             fetch_account_balances(fake)  # type: ignore[arg-type]
 
+    def test_create_exchange_client_myokx_uses_sandbox_mode(self) -> None:
+        from src.config import Settings
+        from src.trader.client import create_exchange_client
+
+        settings = Settings(
+            tg_token="",
+            chat_id="",
+            exchange_name="myokx",
+            exchange_hostname="eea.okx.com",
+            exchange_api_key="test-key",
+            exchange_api_secret="test-secret",
+            exchange_passphrase="test-pass",
+            use_testnet=True,
+            use_demo=True,
+        )
+        client = create_exchange_client(settings)
+        self.assertEqual(client.id, "myokx")
+        self.assertEqual(client.hostname, "eea.okx.com")
+        self.assertEqual(client.headers.get("x-simulated-trading"), "1")
+
 
 if __name__ == "__main__":
     unittest.main()
