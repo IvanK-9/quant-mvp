@@ -1,0 +1,12 @@
+[Unit]
+Description=Run quant-mvp OKX EU Demo collector every 15 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=15min
+RandomizedDelaySec=20s
+Persistent=true
+Unit=quant-mvp-okx-collect.service
+
+[Install]
+WantedBy=timers.target

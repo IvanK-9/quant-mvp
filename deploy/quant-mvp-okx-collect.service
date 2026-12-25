@@ -1,0 +1,18 @@
+[Unit]
+Description=quant-mvp second-line OKX EU Demo spot market collector
+After=network-online.target
+Wants=network-online.target
+OnFailure=quant-mvp-failure-alert@%n.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/quant-mvp
+ExecStart=/opt/quant-mvp/.venv/bin/python -m scripts.okx_collect
+TimeoutStartSec=120
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
