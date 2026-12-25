@@ -36,6 +36,7 @@ def main() -> int:
             "apiKey": api_key,
             "secret": api_secret,
             "password": passphrase,
+            "hostname": os.getenv("OKX_HOSTNAME", "eea.okx.com").strip(),
             "enableRateLimit": True,
         }
     )
