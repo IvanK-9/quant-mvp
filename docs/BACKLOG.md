@@ -4,7 +4,7 @@
 - [ ] Прогон 14 дней на Oracle Cloud VPS (`eu-stockholm-1`, таймер каждые 15 мин).
 
 ## To Do
-- [ ] Подключить `OKX EU Demo` (`ccxt.myokx`, `eea.okx.com`) вторым адаптером (`v0.6.0`).
+- [ ] Перевыпустить `OKX_API_SECRET` в OKX EU Demo (старый секрет передавался в чате) и обновить `/opt/quant-mvp/.env`.
 - [ ] Перевыпустить demo-ключ Bybit EU с привязкой к IP сервера и удалить старый.
 - [ ] При появлении `429` добавить `TRONGRID_API_KEY` в `.env` на VPS.
 - [ ] Закрыть 4 организационных вопроса из `ADR-001` до перехода на микро-бюджет.
@@ -25,3 +25,5 @@
 - [x] Сравнение комиссий Bybit EU vs OKX EU (`ADR-004`).
 - [x] Комплект деплоя `deploy/` (systemd service/timer, `OnFailure` алерт, `install_vps.sh`, runbook, `v0.5.0`–`v0.5.1`).
 - [x] HTML-оформление Telegram-алертов и запуск 24/7 на Oracle Cloud VPS (`TG_TOKEN` / `CHAT_ID`, `v0.5.2`).
+- [x] Аналитический дайджест 2× в день с мини-ликбезом (`v0.5.3`–`v0.5.4`).
+- [x] Подключена вторая линия `OKX EU Demo` (`ccxt.myokx`, `eea.okx.com`, 8 пар, изолированная `data/okx_demo.db`, systemd-таймер каждые 15 мин, блок в Telegram-дайджесте, `v0.6.0`).

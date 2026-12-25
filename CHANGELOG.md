@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+### Added
+- Адаптер второй линии `src/radar/okx_market.py` (`ccxt.myokx`, `eea.okx.com`, `set_sandbox_mode(True)`) для 8 spot-пар: `BTC/USDC`, `ETH/USDC`, `SOL/USDC`, `BTC/EUR`, `DOGE/USDC`, `LINK/USDC`, `ETH/EUR`, `SOL/EUR`.
+- Отдельный сборщик `scripts/okx_collect.py` с записью в изолированную БД `data/okx_demo.db` (не смешивается с основной `quant_mvp.db` Bybit EU).
+- Systemd-комплект второй линии: `deploy/quant-mvp-okx-collect.service` и `deploy/quant-mvp-okx-collect.timer` (запуск каждые 15 мин).
+- Read-only smoke-скрипт `scripts/okx_smoke.py` для проверки подключения к `OKX EU Demo` (`fetch_ticker`, `fetch_balance`).
+- Блок `OKX EU Demo · 2-я линия (8 пар)` в `build_digest_html` (`src/analytics.py`, опциональный параметр `okx_db_path`) для 2× дневного Telegram-дайджеста (`07:00` и `19:00 UTC`).
+- Юнит-тесты: `test_create_exchange_client_myokx_uses_sandbox_mode` (`tests/test_client.py`), `tests/test_okx_radar.py`, тест OKX-блока в `tests/test_analytics.py` (всего 28 тестов).
+
+### Fixed
+- `src/trader/client.py`: переход на `set_sandbox_mode(True)`, если у биржи нет ключа `"demo"` в `client.urls` (исправляет `KeyError: 'demo'` для `myokx`/`okx`).
+- `scripts/okx_collect.py`: исправлен импорт `count_rows` из `src.storage`.
+
+### Verified
+- `python -m src.trader.smoke_check` с `myokx` (`eea.okx.com`, Demo): 768 рынков, `BTC/USDC` тикер, комиссии `maker=0.001 / taker=0.002`, баланс `{}`.
+- Вечерний Telegram-дайджест `2026-12-25 19:00:13 UTC` успешно ушёл с блоком `OKX EU Demo · 2-я линия (8 пар)` (5 срезов, `17:57–18:59 UTC`).
+
 ## [0.5.4] - 2026-12-24
 ### Fixed
 - Экранирование `classify_vix_regime` (`&lt;18`) и `&gt;=` в `src/analytics.py` для корректного разбора HTML Telegram API.
