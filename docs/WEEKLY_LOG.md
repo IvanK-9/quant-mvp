@@ -1,5 +1,29 @@
 # Weekly Log
 
+## 2026-12-26 (v0.5.3 → v0.7.0)
+- **Дата:** 2026-12-25 — 2026-12-26
+- **Что сделано:**
+  - **Периодическая аналитика и ликбез (`v0.5.3`–`v0.5.4`):** добавлен `src/analytics.py`, CLI `digest`, systemd-таймер (`07:00` и `19:00 UTC`), экранирование HTML для Telegram (`&lt;18`, `&gt;=`) и редакция токена бота из ошибок.
+  - **Доступ к VPS и Git-деплой:** восстановлен SSH-доступ к `ubuntu@129.151.210.180` (`~/.ssh/id_ed25519`), настроен конвейер `git push` (SSH → GitHub) / `git pull` на VPS (`/opt/quant-mvp`).
+  - **Вторая линия OKX EU Demo (`v0.6.0`):** подключён адаптер `src/radar/okx_market.py` (`ccxt.myokx`, `eea.okx.com`, `set_sandbox_mode(True)`) на 8 пар (`BTC/USDC`, `ETH/USDC`, `SOL/USDC`, `BTC/EUR`, `DOGE/USDC`, `LINK/USDC`, `ETH/EUR`, `SOL/EUR`), изолированный сборщик `scripts/okx_collect.py` → `data/okx_demo.db`, отдельный таймер `quant-mvp-okx-collect.timer` (15 мин) и smoke-скрипт `scripts/okx_smoke.py`.
+  - **Автоаналитика 4ч, Пульс и Colab (`v0.7.0`):** добавлен `src/health.py` (строка `Пульс: Bybit ✓ · OKX ✓ · Macro ✓ · Tron ✓ · Analytics ✓`) и блок `Spot · OKX EU Demo` в 15-минутный Telegram-алерт; таймер `quant-mvp-digest.timer` переведён на запуск каждые 4ч (`03,07,11,15,19,23 UTC`, `--mode auto`: короткий срез со sparklines, `RNG/BE`, рейтингом `★/•/·`, `Bybit vs OKX` и `data/analytics_latest.json` + полные разборы в `07/19 UTC`); обновлён `notebooks/quant_mvp_analysis.ipynb`, добавлены `scripts/pull_dbs.sh` и `design/DESIGN.md` (Google Stitch).
+- **Что сломалось и как исправлено:**
+  - `ccxt.okx` по умолчанию стучался на `www.okx.com` и возвращал `50119 API key doesn't exist` → добавлен `hostname="eea.okx.com"`.
+  - Временно на стороне OKX EU Demo (`eea.okx.com`) возникал сбой `503 / 50001 Service temporarily unavailable` на `/api/v5/account/balance` — после восстановления эндпоинт и `smoke_check` прошли с `0` ошибок.
+  - В `src/trader/client.py` вызов `enable_demo_trading(True)` падал с `KeyError: 'demo'` для `myokx`/`okx` → добавлена проверка `"demo" in client.urls` с fallback на `set_sandbox_mode(True)`.
+  - В `scripts/okx_collect.py` был импорт `get_table_counts` вместо `count_rows` → исправлено в `d75baac`.
+- **Метрики (сделки / данные / тесты):**
+  - Реальные сделки: `0` (строго `USE_TESTNET=true`, `USE_DEMO=true`).
+  - Автотесты на VPS: **30/30 OK** (`0.536s`), упавших systemd-юнитов: `0`.
+  - Накоплено на VPS (`26.12 13:13 UTC`): `quant_mvp.db` (`market=820`, `macro=615`, `wallets=1`, `paper_orders=0`), `okx_demo.db` (`8` пар каждые 15 мин).
+  - Первое сравнение `Bybit (Live) vs OKX (Demo)` за 4ч: `BTCUSDC` (`0.3` vs `0.5 bps`, `basis +0.01%`), `ETHUSDC` (`0.4` vs `15.3 bps`), `SOLUSDC` (`2.1` vs `16.7 bps`), `BTCEUR` (`0.0` vs `26.1 bps`); лидер OKX по рейтингу: `BTCUSDC` (`5/5`, `RNG/BE 6.2x`).
+  - Ресурсы VPS (`VM.Standard.E2.1.Micro`): ~`365Mi / 956Mi` RAM (`439Mi` свободно), диск `6.7G / 45G` (`15%`).
+- **План на следующую неделю:**
+  - Перевыпустить `OKX_API_SECRET` в OKX EU Demo (старый ключ засветился в чате) и обновить `/opt/quant-mvp/.env`.
+  - Перевыпустить demo-ключ Bybit EU с привязкой к IP VPS.
+  - Продолжить 14-дневный сбор, раз в 2–3 дня делать разбор в Google Colab (`scripts/pull_dbs.sh`) и отсеять слабые пары из 8 на OKX EU.
+  - При желании — закрыть 4 организационных вопроса из `ADR-001`.
+
 ## 2026-12-24 (v0.1.0 → v0.5.2)
 - **Дата:** 2026-12-24
 - **Что сделано:**
