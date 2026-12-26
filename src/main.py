@@ -161,7 +161,10 @@ def _fmt_wallet_tg(ev: object) -> str:
     )
 
 
-def build_telegram_report(db_path: Path = DEFAULT_DB_PATH) -> str:
+def build_telegram_report(
+    db_path: Path = DEFAULT_DB_PATH,
+    okx_db_path: Path | None = None,
+) -> str:
     """Формирует компактную HTML-сводку для Telegram с таблицей, сигналом и ссылками."""
     pairs = fetch_latest_market_pairs(db_path)
     macros = fetch_latest_macro(db_path)
@@ -208,6 +211,30 @@ def build_telegram_report(db_path: Path = DEFAULT_DB_PATH) -> str:
             parts.append("<i>Движение ниже порога комиссии (~0.50%).</i>")
     else:
         parts.append("\n<b>Spot · Bybit EU</b>\n<i>Нет данных.</i>")
+
+    resolved_okx_db = okx_db_path if okx_db_path is not None else db_path.parent / "okx_demo.db"
+    if resolved_okx_db.exists():
+        okx_pairs = fetch_latest_market_pairs(resolved_okx_db)
+        if okx_pairs:
+            okx_lines = ["PAIR       PRICE      Δ     SPR   24h"]
+            for symbol, (latest, prev) in okx_pairs.items():
+                has_delta = prev is not None and prev.last_price > 0
+                delta_pct = (
+                    ((latest.last_price - prev.last_price) / prev.last_price) * 100.0
+                    if has_delta and prev is not None
+                    else 0.0
+                )
+                d_txt = f"{delta_pct:+.2f}%" if has_delta else "—"
+                if latest.last_price >= 100:
+                    p_txt = f"{latest.last_price:>8.2f}"
+                elif latest.last_price >= 1:
+                    p_txt = f"{latest.last_price:>8.3f}"
+                else:
+                    p_txt = f"{latest.last_price:>8.4f}"
+                okx_lines.append(
+                    f"{symbol:<8} {p_txt} {d_txt:>6} {latest.spread_bps:>5.1f} {latest.change_24h_pct:>+5.2f}%"
+                )
+            parts.append("\n<b>Spot · OKX EU Demo</b>\n<pre>" + html.escape("\n".join(okx_lines)) + "</pre>")
 
     if macros:
         macro_items: list[str] = []
