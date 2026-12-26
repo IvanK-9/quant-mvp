@@ -1,0 +1,18 @@
+[Unit]
+Description=quant-mvp daily SQLite backup to local disk and Oracle Object Storage
+After=network-online.target
+Wants=network-online.target
+OnFailure=quant-mvp-failure-alert@%n.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/quant-mvp
+ExecStart=/opt/quant-mvp/.venv/bin/python -m scripts.backup_sqlite
+TimeoutStartSec=120
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
