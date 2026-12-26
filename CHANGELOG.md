@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+### Added
+- Автономный мобильный HTML-дашборд `src/dashboard.py` в стиле **Google Stitch** (dark mode `#0B0E14` / `#121722` / `#22D3EE`, inline SVG-спарклайны, чипы `Пульс`, карточки `Bybit EU`, `OKX EU Demo` с цветовой шкалой спредов, `Global USDT Index`, `Macro`, `Paper Risk` с прогресс-барами, `Tron USDT Radar` и раскрывающийся `Ликбез`).
+- CLI-команда `dashboard --hours 12 --out data/dashboard.html` в `src/main.py` и автообновление `data/dashboard.html` при каждом запуске `digest`.
+- Ежедневный атомарный бэкап SQLite-баз `scripts/backup_sqlite.py` (`quant-mvp-backup.timer`, `02:30 UTC`) с выгрузкой в **Oracle Cloud Object Storage** (`HTTP 200`, Always Free `20 GB`).
+- Юнит-тесты `tests/test_dashboard.py` и `tests/test_backup.py`.
+
 ## [0.8.0] - 2026-12-26
 ### Added
 - Read-only 3-я линия по `ADR-005`: `src/radar/global_ref.py` (public API без ключей и аккаунтов: `Binance`, `OKX Global`, `Bybit Global`, пары `BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `DOGEUSDT`).

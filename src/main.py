@@ -12,6 +12,7 @@ from pathlib import Path
 from src.alerts import send_alert
 from src.analytics import build_analytics_pulse_html, build_digest_html, resolve_digest_mode
 from src.config import load_settings
+from src.dashboard import DEFAULT_DASHBOARD_PATH, write_dashboard_html
 from src.health import DEFAULT_ANALYTICS_STATE_NAME, collect_system_health, format_health_line
 from src.radar.global_ref import GLOBAL_DB_NAME, fetch_latest_global_index
 from src.radar.macro import fetch_macro_indices
@@ -487,6 +488,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_digest.add_argument("--notify", action="store_true", help="Отправить разбор в Telegram.")
 
+    p_dash = sub.add_parser("dashboard", help="Сгенерировать HTML-дашборд в стиле Google Stitch.")
+    p_dash.add_argument("--hours", type=int, default=12, help="Глубина выборки в часах (>= 1).")
+    p_dash.add_argument("--out", type=Path, default=None, help="Путь к HTML-файлу (по умолчанию data/dashboard.html).")
+
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
 
     p_pbuy = sub.add_parser("paper-buy", help="Симулированная покупка по ask из SQLite.")
@@ -525,6 +530,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.notify:
             send_alert(build_telegram_report(db_path=args.db), load_settings(), parse_mode="HTML")
         return 0
+    if args.command == "dashboard":
+        out_path = args.out if args.out is not None else args.db.parent / DEFAULT_DASHBOARD_PATH.name
+        saved = write_dashboard_html(out_path=out_path, hours=max(1, args.hours), db_path=args.db)
+        print(f"Dashboard saved: {saved}")
+        return 0
     if args.command == "digest":
         resolved_mode, default_hours = resolve_digest_mode(args.mode)
         hours = max(1, args.hours if args.hours is not None else default_hours)
@@ -541,6 +551,11 @@ def main(argv: list[str] | None = None) -> int:
                 db_path=args.db,
                 state_path=state_path,
             )
+        write_dashboard_html(
+            out_path=args.db.parent / DEFAULT_DASHBOARD_PATH.name,
+            hours=12,
+            db_path=args.db,
+        )
         print(digest_html)
         if args.notify:
             send_alert(digest_html, load_settings(), parse_mode="HTML")
