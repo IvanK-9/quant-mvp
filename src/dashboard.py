@@ -46,7 +46,7 @@ def _fetch_recent_prices(db_path: Path, symbol: str, limit: int = 12) -> list[fl
     return [float(r["last_price"]) for r in rows]
 
 
-def _svg_sparkline(values: list[float], positive: bool, width: int = 44, height: int = 16) -> str:
+def _svg_sparkline(values: list[float], positive: bool, width: int = 64, height: int = 18) -> str:
     stroke = "#10B981" if positive else "#F43F5E"
     if len(values) < 2:
         mid = height / 2.0
@@ -169,11 +169,11 @@ def _render_global_rows(global_db_path: Path, bybit_pairs: list[PairWindowStats]
           </div>"""
         )
     return f"""
-      <section class="bg-surface border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
+      <section class="h-full bg-surface border border-outline rounded-lg p-5 flex flex-col justify-between gap-3">
         <header class="flex items-center justify-between gap-gutter-sm">
-          <div class="flex items-center gap-gutter-xs">
+          <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-accent text-headline-md" aria-hidden="true">public</span>
-            <h2 class="font-title text-title-sm text-on-surface">Global USDT Index · Ref</h2>
+            <h2 class="font-title text-base font-semibold text-on-surface">Global USDT Index · Ref</h2>
           </div>
           <span class="font-label text-label-sm text-muted">ADR-005 · Read-only</span>
         </header>
@@ -342,86 +342,84 @@ def render_dashboard_html(
   </style>
 </head>
 <body class="bg-background text-on-background font-body antialiased">
-  <div class="min-h-screen w-full max-w-[420px] mx-auto bg-background px-page-margin py-gutter-lg flex flex-col gap-gutter-md">
-    <header class="bg-surface/90 backdrop-blur-md border border-outline rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-      <div class="flex items-center justify-between gap-gutter-sm">
-        <div class="flex items-center gap-gutter-sm">
-          <span class="inline-block w-2 h-2 rounded-full bg-positive shrink-0"></span>
-          <h1 class="font-headline text-headline-lg text-on-surface tracking-tight">quant-mvp</h1>
+  <div class="min-h-screen w-full max-w-[1280px] mx-auto bg-background px-4 md:px-6 lg:px-8 py-5 lg:py-8 flex flex-col gap-5">
+    <header class="bg-surface/90 backdrop-blur-md border border-outline rounded-lg p-4 lg:p-5 flex flex-col gap-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-positive shrink-0"></span>
+          <h1 class="font-headline text-2xl text-on-surface tracking-tight">quant-mvp</h1>
+          <span class="inline-flex items-center px-3 py-1 rounded-full bg-accent-container text-on-accent-container font-label text-label-sm">{html.escape(session_label)} · {hours}h</span>
+          <span class="font-mono text-mono-sm text-muted tabular-nums">{now.strftime('%d.%m · %H:%M UTC')}</span>
         </div>
-        <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-accent-container text-on-accent-container font-label text-label-sm">{html.escape(session_label)} · {hours}h</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-elevated border border-outline">
+            <span class="w-1.5 h-1.5 rounded-full {vix_dot} shrink-0"></span>
+            <span class="font-mono text-mono-sm tabular-nums">VIX {f'{vix_price:.2f}' if vix_price is not None else 'n/a'} · {html.escape(vix_regime)}</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-elevated border border-outline">
+            <span class="material-symbols-outlined {ks_icon_cls} text-body-sm" aria-hidden="true">verified_user</span>
+            <span class="font-label text-label-sm">Kill Switch: {ks_label}</span>
+          </span>
+          <span class="inline-flex items-center px-3 py-1 rounded-full bg-surface-elevated border border-outline font-mono text-mono-sm tabular-nums">Uptime {uptime_pct}%</span>
+          <a href="{html.escape(COLAB_NOTEBOOK_URL)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1 rounded-full bg-accent-container/60 border border-accent/40 font-label text-label-sm text-accent hover:bg-accent-container transition-colors">Open in Colab ↗</a>
+        </div>
       </div>
-      <div class="flex items-center justify-between gap-gutter-sm">
-        <span class="font-mono text-mono-sm text-muted tabular-nums">{now.strftime('%d.%m · %H:%M UTC')}</span>
-        <a href="{html.escape(COLAB_NOTEBOOK_URL)}" target="_blank" rel="noopener noreferrer" class="font-label text-label-sm text-accent hover:underline">Open in Colab ↗</a>
-      </div>
-      <div class="flex flex-wrap items-center gap-gutter-xs pt-gutter-xs border-t border-outline">
-        <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-elevated border border-outline">
-          <span class="w-1.5 h-1.5 rounded-full {vix_dot} shrink-0"></span>
-          <span class="font-mono text-mono-sm tabular-nums">VIX {f'{vix_price:.2f}' if vix_price is not None else 'n/a'} · {html.escape(vix_regime)}</span>
-        </span>
-        <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-elevated border border-outline">
-          <span class="material-symbols-outlined {ks_icon_cls} text-body-sm" aria-hidden="true">verified_user</span>
-          <span class="font-label text-label-sm">Kill Switch: {ks_label}</span>
-        </span>
-        <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-elevated border border-outline font-mono text-mono-sm tabular-nums">Uptime {uptime_pct}%</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-gutter-xs">{health_chips}</div>
+      <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-outline">{health_chips}</div>
     </header>
 
-    <main class="flex flex-col gap-gutter-md">
-      <section class="bg-surface border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <section class="lg:col-span-5 bg-surface border border-outline rounded-lg p-5 flex flex-col gap-4 h-full">
         <header class="flex items-center justify-between gap-gutter-sm">
-          <div class="flex items-center gap-gutter-xs">
+          <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-accent text-headline-md" aria-hidden="true">candlestick_chart</span>
-            <h2 class="font-title text-title-sm text-on-surface">Bybit EU · Line 1 ({len(pair_stats)} pairs)</h2>
+            <h2 class="font-title text-base font-semibold text-on-surface">Bybit EU · Line 1 ({len(pair_stats)} pairs)</h2>
           </div>
           <span class="font-label text-label-sm text-positive">Live · {samples} slices</span>
         </header>
         {best_badges}
-        <div class="divide-y divide-outline">{_render_bybit_rows(pair_stats, db_path)}</div>
+        <div class="divide-y divide-outline flex-1 flex flex-col justify-between">{_render_bybit_rows(pair_stats, db_path)}</div>
       </section>
 
-      <section class="bg-surface border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
-        <header class="flex flex-col gap-gutter-xs">
-          <h2 class="font-title text-title-sm text-on-surface">OKX EU Demo · Line 2 ({len(okx_pairs)} pairs)</h2>
+      <section class="lg:col-span-7 bg-surface border border-outline rounded-lg p-5 flex flex-col gap-4 h-full">
+        <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <h2 class="font-title text-base font-semibold text-on-surface">OKX EU Demo · Line 2 ({len(okx_pairs)} pairs)</h2>
           <span class="font-label text-label-sm text-muted">Isolated Sandbox · {okx_samples} slices · Maker BE (0.20% + spread)</span>
         </header>
-        <div class="grid grid-cols-2 gap-gutter-sm">{_render_okx_grid(okx_pairs, min_samples=min_samples)}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 flex-1 content-start">{_render_okx_grid(okx_pairs, min_samples=min_samples)}</div>
       </section>
 
-      {_render_global_rows(resolved_global, pair_stats)}
+      <div class="lg:col-span-6 flex flex-col h-full">{_render_global_rows(resolved_global, pair_stats)}</div>
 
-      <section class="grid grid-cols-2 gap-gutter-md items-stretch">
-        <article class="h-full bg-surface border border-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm">
-          <header class="flex items-center justify-between gap-gutter-xs">
-            <h2 class="font-title text-title-sm text-on-surface">Macro</h2>
-            <span class="inline-flex items-center px-gutter-xs py-gutter-xs rounded-full {vix_pill_cls} font-label text-label-sm">{html.escape(vix_regime)}</span>
+      <section class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-5 items-stretch">
+        <article class="h-full bg-surface border border-outline rounded-lg p-5 flex flex-col justify-between gap-4">
+          <header class="flex items-center justify-between gap-2">
+            <h2 class="font-title text-base font-semibold text-on-surface">Macro</h2>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full {vix_pill_cls} font-label text-label-sm">{html.escape(vix_regime)}</span>
           </header>
-          <div class="flex flex-col gap-gutter-xs">{macro_rows}</div>
+          <div class="flex flex-col gap-3">{macro_rows}</div>
         </article>
-        <article class="h-full bg-surface border border-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm">
-          <header><h2 class="font-title text-title-sm text-on-surface">Paper Risk</h2></header>
-          <div class="flex flex-col gap-gutter-sm">
-            <div class="flex items-baseline justify-between gap-gutter-xs">
+        <article class="h-full bg-surface border border-outline rounded-lg p-5 flex flex-col justify-between gap-4">
+          <header><h2 class="font-title text-base font-semibold text-on-surface">Paper Risk</h2></header>
+          <div class="flex flex-col gap-3">
+            <div class="flex items-baseline justify-between gap-2">
               <span class="font-label text-label-sm text-muted">Equity</span>
-              <span class="font-mono text-mono-sm text-on-surface tabular-nums">{portfolio.equity_usdc:,.2f} USDC</span>
+              <span class="font-mono text-mono-md text-on-surface tabular-nums">{portfolio.equity_usdc:,.2f} USDC</span>
             </div>
-            <div class="flex flex-col gap-gutter-xs">
-              <div class="flex items-baseline justify-between gap-gutter-xs">
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-baseline justify-between gap-2">
                 <span class="font-label text-label-sm text-muted">Day DD</span>
                 <span class="font-mono text-mono-sm text-positive tabular-nums">{ks.daily_drawdown_pct:.2f}% / 3%</span>
               </div>
-              <div class="w-full h-1.5 rounded-full bg-surface-elevated overflow-hidden">
+              <div class="w-full h-2 rounded-full bg-surface-elevated overflow-hidden">
                 <div class="h-full rounded-full {'bg-negative' if ks.triggered else 'bg-positive'}" style="width:{day_bar_w:.0f}%"></div>
               </div>
             </div>
-            <div class="flex flex-col gap-gutter-xs">
-              <div class="flex items-baseline justify-between gap-gutter-xs">
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-baseline justify-between gap-2">
                 <span class="font-label text-label-sm text-muted">Total DD</span>
                 <span class="font-mono text-mono-sm text-positive tabular-nums">{ks.total_drawdown_pct:.2f}% / 10%</span>
               </div>
-              <div class="w-full h-1.5 rounded-full bg-surface-elevated overflow-hidden">
+              <div class="w-full h-2 rounded-full bg-surface-elevated overflow-hidden">
                 <div class="h-full rounded-full {'bg-negative' if ks.triggered else 'bg-positive'}" style="width:{tot_bar_w:.0f}%"></div>
               </div>
             </div>
@@ -429,27 +427,27 @@ def render_dashboard_html(
         </article>
       </section>
 
-      <section class="bg-surface border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
-        <header class="flex items-center justify-between gap-gutter-sm">
-          <div class="flex items-center gap-gutter-xs">
+      <section class="lg:col-span-6 bg-surface border border-outline rounded-lg p-5 flex flex-col gap-3 h-full">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-accent text-headline-md" aria-hidden="true">radar</span>
-            <h2 class="font-title text-title-sm text-on-surface">Tron USDT Radar</h2>
+            <h2 class="font-title text-base font-semibold text-on-surface">Tron USDT Radar</h2>
           </div>
           <span class="font-mono text-mono-sm text-muted tabular-nums">TRC-20</span>
         </header>
         {wallets_html}
       </section>
 
-      <section class="bg-surface border border-outline border-l-4 border-l-accent rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
-        <button id="takeaway-toggle" type="button" aria-expanded="true" aria-controls="takeaway-body" class="w-full flex items-center justify-between gap-gutter-sm text-left">
-          <div class="flex items-center gap-gutter-xs">
+      <section class="lg:col-span-6 bg-surface border border-outline border-l-4 border-l-accent rounded-lg p-5 flex flex-col gap-3 h-full">
+        <button id="takeaway-toggle" type="button" aria-expanded="true" aria-controls="takeaway-body" class="w-full flex items-center justify-between gap-2 text-left">
+          <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-accent text-headline-md" aria-hidden="true">lightbulb</span>
-            <h2 class="font-title text-title-sm text-on-surface">Ликбез · {html.escape(lesson_title)}</h2>
+            <h2 class="font-title text-base font-semibold text-on-surface">Ликбез · {html.escape(lesson_title)}</h2>
           </div>
           <span id="takeaway-chevron" class="material-symbols-outlined text-muted text-headline-md" aria-hidden="true">expand_less</span>
         </button>
         <div id="takeaway-body">
-          <p class="font-body text-body-md text-muted">{html.escape(lesson_body)}</p>
+          <p class="font-body text-sm text-muted leading-relaxed">{html.escape(lesson_body)}</p>
         </div>
       </section>
     </main>
