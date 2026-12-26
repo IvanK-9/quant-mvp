@@ -28,3 +28,4 @@
 - [x] Аналитический дайджест 2× в день с мини-ликбезом (`v0.5.3`–`v0.5.4`).
 - [x] Подключена вторая линия `OKX EU Demo` (`ccxt.myokx`, `eea.okx.com`, 8 пар, изолированная `data/okx_demo.db`, systemd-таймер каждые 15 мин, блок в Telegram-дайджесте, `v0.6.0`).
 - [x] Автоаналитика каждые 4ч (`Bybit vs OKX`, sparklines, рейтинг пар, `analytics_latest.json`), строка `Пульс: ✓/⚠` и `OKX EU Demo` в 15m алерте, `scripts/pull_dbs.sh` и расширенный Colab-ноутбук (`v0.7.0`).
+- [x] Третья линия `Global USDT Index` (`ADR-005`, public API без ключей: `Binance`, `OKX Global`, `Bybit Global`, `data/global_ref.db`, таймер 15 мин, блок в 15m/4ч/12ч Telegram-отчётах, `v0.8.0`).

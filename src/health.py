@@ -11,6 +11,7 @@ from pathlib import Path
 from src.storage import DEFAULT_DB_PATH
 
 DEFAULT_OKX_DB_NAME = "okx_demo.db"
+DEFAULT_GLOBAL_DB_NAME = "global_ref.db"
 DEFAULT_ANALYTICS_STATE_NAME = "analytics_latest.json"
 
 _DEFAULT_MARKET_MAX_AGE_MIN = 35
@@ -117,6 +118,7 @@ def _check_analytics(state_path: Path, now_utc: datetime, max_age_minutes: int) 
 def collect_system_health(
     db_path: Path = DEFAULT_DB_PATH,
     okx_db_path: Path | None = None,
+    global_db_path: Path | None = None,
     analytics_state_path: Path | None = None,
     now_utc: datetime | None = None,
     market_max_age_minutes: int = _DEFAULT_MARKET_MAX_AGE_MIN,
@@ -125,6 +127,9 @@ def collect_system_health(
     """Возвращает компактный список статусов всех линий мониторинга и аналитики."""
     now = now_utc or datetime.now(timezone.utc)
     resolved_okx = okx_db_path if okx_db_path is not None else db_path.parent / DEFAULT_OKX_DB_NAME
+    resolved_global = (
+        global_db_path if global_db_path is not None else db_path.parent / DEFAULT_GLOBAL_DB_NAME
+    )
     resolved_state = (
         analytics_state_path
         if analytics_state_path is not None
@@ -134,6 +139,7 @@ def collect_system_health(
     return [
         _check_table_freshness("Bybit", db_path, "market_snapshots", now, market_max_age_minutes),
         _check_table_freshness("OKX", resolved_okx, "market_snapshots", now, market_max_age_minutes),
+        _check_table_freshness("Global", resolved_global, "market_snapshots", now, market_max_age_minutes),
         _check_table_freshness("Macro", db_path, "macro_snapshots", now, market_max_age_minutes),
         _check_tron(db_path),
         _check_analytics(resolved_state, now, analytics_max_age_minutes),

@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+### Added
+- Read-only 3-я линия по `ADR-005`: `src/radar/global_ref.py` (public API без ключей и аккаунтов: `Binance`, `OKX Global`, `Bybit Global`, пары `BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `DOGEUSDT`).
+- Расчёт медианного эталона **`Global USDT Index`** (`compute_global_index`, `fetch_latest_global_index`) и изолированный сборщик `scripts/global_collect.py` → `data/global_ref.db`.
+- Systemd-комплект `deploy/quant-mvp-global-collect.service` + `deploy/quant-mvp-global-collect.timer` (запуск каждые 15 мин).
+- Блок `Global USDT Index (ref, ADR-005)` (индекс, спред, `vsEU` в bps, число источников `src/3`) в `15m` Telegram-алерте (`src/main.py`), `4ч` пульсе и `12ч` дайджесте (`src/analytics.py`).
+- Индикатор `Global ✓/⚠/✗` в `src/health.py` и загрузка `global_ref.db` в `scripts/pull_dbs.sh`.
+- `ADR-005` в `docs/DECISIONS.md` и юнит-тесты `tests/test_global_ref.py`.
+
 ## [0.7.0] - 2026-12-26
 ### Added
 - Модуль проверки свежести подсистем `src/health.py` (`collect_system_health`, `format_health_line`) и строка `Пульс: Bybit ✓ · OKX ✓ · Macro ✓ · Tron ✓ · Analytics ✓` в каждом 15-минутном Telegram-алерте (`src/main.py`).

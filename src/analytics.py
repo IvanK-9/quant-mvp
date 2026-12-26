@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from src.radar.global_ref import GLOBAL_DB_NAME, fetch_latest_global_index
 from src.storage import DEFAULT_DB_PATH, _connect, init_db
 from src.trader.paper import classify_vix_regime, estimate_round_trip_breakeven_pct
 
@@ -336,6 +337,29 @@ def _format_cross_exchange_block(cross_stats: list[CrossExchangeStat]) -> str:
     return "\n<b>Bybit (Live) vs OKX (Demo)</b>\n<pre>" + html.escape("\n".join(rows)) + "</pre>"
 
 
+def _format_global_index_block(global_db_path: Path, bybit_pairs: list[PairWindowStats]) -> str:
+    if not global_db_path.exists():
+        return ""
+    g_points = fetch_latest_global_index(global_db_path)
+    if not g_points:
+        return ""
+    eu_map = {p.symbol: p.last_price for p in bybit_pairs}
+    rows = ["PAIR       INDEX     SPR   vsEU   SRC"]
+    for pt in g_points:
+        eu_p = eu_map.get(pt.symbol.replace("USDT", "USDC"))
+        if eu_p is not None and pt.index_price > 0:
+            diff_txt = f"{(eu_p - pt.index_price) / pt.index_price * 10_000.0:>+5.0f}b"
+        else:
+            diff_txt = "   —  "
+        p_txt = (
+            f"{pt.index_price:>8.2f}"
+            if pt.index_price >= 100
+            else (f"{pt.index_price:>8.3f}" if pt.index_price >= 1 else f"{pt.index_price:>8.4f}")
+        )
+        rows.append(f"{pt.symbol:<8} {p_txt} {pt.avg_spread_bps:>5.2f} {diff_txt} {pt.sources}/3")
+    return "\n<b>Global USDT Index (ref, ADR-005)</b>\n<pre>" + html.escape("\n".join(rows)) + "</pre>"
+
+
 def _colab_footer() -> str:
     return f'📎 <a href="{html.escape(COLAB_NOTEBOOK_URL)}">Open in Google Colab</a>'
 
@@ -346,6 +370,7 @@ def build_analytics_pulse_html(
     now_utc: datetime | None = None,
     okx_db_path: Path | None = None,
     state_path: Path | None = None,
+    global_db_path: Path | None = None,
 ) -> str:
     """Короткий 4-часовой аналитический срез: sparkline, RNG/BE, Bybit vs OKX и Colab."""
     now = now_utc or datetime.now(timezone.utc)
@@ -407,6 +432,11 @@ def build_analytics_pulse_html(
     if cross_stats:
         lines.append(_format_cross_exchange_block(cross_stats))
 
+    resolved_global_db = global_db_path if global_db_path is not None else db_path.parent / GLOBAL_DB_NAME
+    global_block = _format_global_index_block(resolved_global_db, pair_stats)
+    if global_block:
+        lines.append(global_block)
+
     vix_price = next((m.last_price for m in macro_stats if m.ticker == "^VIX"), None)
     if vix_price is not None:
         lines.append(f"\nРежим VIX: <code>{html.escape(classify_vix_regime(vix_price))}</code> ({vix_price:.2f})")
@@ -421,6 +451,7 @@ def build_digest_html(
     now_utc: datetime | None = None,
     okx_db_path: Path | None = None,
     state_path: Path | None = None,
+    global_db_path: Path | None = None,
 ) -> str:
     """Формирует аналитический разбор и мини-ликбез в формате Telegram HTML."""
     now = now_utc or datetime.now(timezone.utc)
@@ -500,6 +531,11 @@ def build_digest_html(
 
     if cross_stats:
         lines.append(_format_cross_exchange_block(cross_stats))
+
+    resolved_global_db = global_db_path if global_db_path is not None else db_path.parent / GLOBAL_DB_NAME
+    global_block = _format_global_index_block(resolved_global_db, pair_stats)
+    if global_block:
+        lines.append(global_block)
 
     # Автоматические выводы по реальным цифрам.
     by_range = max(pair_stats, key=lambda x: x.range_pct)

@@ -13,6 +13,7 @@ from src.alerts import send_alert
 from src.analytics import build_analytics_pulse_html, build_digest_html, resolve_digest_mode
 from src.config import load_settings
 from src.health import DEFAULT_ANALYTICS_STATE_NAME, collect_system_health, format_health_line
+from src.radar.global_ref import GLOBAL_DB_NAME, fetch_latest_global_index
 from src.radar.macro import fetch_macro_indices
 from src.radar.market import fetch_bybit_eu_tickers
 from src.radar.tron import fetch_tron_usdt_events, format_wallet_event
@@ -165,6 +166,7 @@ def _fmt_wallet_tg(ev: object) -> str:
 def build_telegram_report(
     db_path: Path = DEFAULT_DB_PATH,
     okx_db_path: Path | None = None,
+    global_db_path: Path | None = None,
 ) -> str:
     """Формирует компактную HTML-сводку для Telegram с таблицей, сигналом и ссылками."""
     pairs = fetch_latest_market_pairs(db_path)
@@ -182,7 +184,11 @@ def build_telegram_report(
     ks_badge = "🛑 STOP" if ks.triggered else "✅ OK"
     now_hm = datetime.now(timezone.utc).strftime("%d.%m %H:%M UTC")
     health_line = format_health_line(
-        collect_system_health(db_path=db_path, okx_db_path=okx_db_path)
+        collect_system_health(
+            db_path=db_path,
+            okx_db_path=okx_db_path,
+            global_db_path=global_db_path,
+        )
     )
     parts: list[str] = [
         f"<b>quant-mvp</b> · {now_hm}",
@@ -240,6 +246,34 @@ def build_telegram_report(
                     f"{symbol:<8} {p_txt} {d_txt:>6} {latest.spread_bps:>5.1f} {latest.change_24h_pct:>+5.2f}%"
                 )
             parts.append("\n<b>Spot · OKX EU Demo</b>\n<pre>" + html.escape("\n".join(okx_lines)) + "</pre>")
+
+    resolved_global_db = (
+        global_db_path if global_db_path is not None else db_path.parent / GLOBAL_DB_NAME
+    )
+    if resolved_global_db.exists():
+        g_points = fetch_latest_global_index(resolved_global_db)
+        if g_points:
+            g_lines = ["PAIR       INDEX     SPR   vsEU   SRC"]
+            for pt in g_points:
+                eu_sym = pt.symbol.replace("USDT", "USDC")
+                eu_entry = pairs.get(eu_sym)
+                if eu_entry is not None and pt.index_price > 0:
+                    eu_bps = (eu_entry[0].last_price - pt.index_price) / pt.index_price * 10_000.0
+                    diff_txt = f"{eu_bps:>+5.0f}b"
+                else:
+                    diff_txt = "   —  "
+                p_txt = (
+                    f"{pt.index_price:>8.2f}"
+                    if pt.index_price >= 100
+                    else (f"{pt.index_price:>8.3f}" if pt.index_price >= 1 else f"{pt.index_price:>8.4f}")
+                )
+                g_lines.append(
+                    f"{pt.symbol:<8} {p_txt} {pt.avg_spread_bps:>5.2f} {diff_txt} {pt.sources}/3"
+                )
+            parts.append(
+                "\n<b>Global USDT Index (ref, ADR-005)</b>\n"
+                "<pre>" + html.escape("\n".join(g_lines)) + "</pre>"
+            )
 
     if macros:
         macro_items: list[str] = []

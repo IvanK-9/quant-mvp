@@ -14,8 +14,9 @@ scp -i "$SSH_KEY" \
   "$VPS_HOST:$REMOTE_DATA_DIR/okx_demo.db" \
   "$LOCAL_OUT_DIR/"
 
+scp -i "$SSH_KEY" "$VPS_HOST:$REMOTE_DATA_DIR/global_ref.db" "$LOCAL_OUT_DIR/" 2>/dev/null || true
 # analytics_latest.json появляется после первого запуска digest/analytics.
 scp -i "$SSH_KEY" "$VPS_HOST:$REMOTE_DATA_DIR/analytics_latest.json" "$LOCAL_OUT_DIR/" 2>/dev/null || true
 
 ls -lh "$LOCAL_OUT_DIR/"
-echo "Готово! Теперь загрузите quant_mvp.db и okx_demo.db в Google Colab."
+echo "Готово! Теперь загрузите quant_mvp.db, okx_demo.db (и global_ref.db) в Google Colab."

@@ -4,7 +4,7 @@
 
 Каркас системы мониторинга рынка (Bybit EU public + макроиндексы) и безопасного тестирования торгового исполнителя в режиме Demo Trading под регуляторику ЕС/MiCA.
 
-- Текущая версия: `v0.7.0` (следующая: `v1.0.0` после 14-дневного прогона на VPS).
+- Текущая версия: `v0.8.0` (следующая: `v1.0.0` после 14-дневного прогона на VPS).
 - Режим работы: строго `USE_TESTNET=true` / `USE_DEMO=true` до завершения 14-дневного прогона без сбоев.
 
 ## Архитектура
@@ -17,10 +17,14 @@ flowchart LR
     RADAR --> DB[("quant_mvp.db")]
     OKX["OKX EU Demo (myokx, 8 пар)"] --> OKXR["src/radar/okx_market"]
     OKXR --> OKXDB[("okx_demo.db")]
+    GLOB["Global Public USDT<br/>(Binance / OKX / Bybit)"] --> GLR["src/radar/global_ref"]
+    GLR --> GLDB[("global_ref.db")]
     DB --> HEALTH["src/health (Пульс ✓/⚠)"]
     OKXDB --> HEALTH
+    GLDB --> HEALTH
     DB --> DIGEST["src/analytics (4ч пульс + 12ч разбор)"]
     OKXDB --> DIGEST
+    GLDB --> DIGEST
     DIGEST --> STATE[("analytics_latest.json")]
     STATE --> HEALTH
     HEALTH --> ALERT["stdout / Telegram (15m)"]
@@ -35,20 +39,21 @@ flowchart LR
 | --- | --- | --- |
 | `src/config.py` | Done | Загрузка `.env`, безопасные дефолты |
 | `src/storage.py` | Done | SQLite: рынок, макро, Tron-события, ордера, капитал |
-| `src/health.py` | Done | Свежесть всех линий (`Bybit`, `OKX`, `Macro`, `Tron`, `Analytics`) для строки `Пульс` |
+| `src/health.py` | Done | Свежесть всех линий (`Bybit`, `OKX`, `Global`, `Macro`, `Tron`, `Analytics`) |
 | `src/radar/market.py` | Done | Живые spot-тикеры Bybit EU public (4 пары) без ключей |
 | `src/radar/okx_market.py` | Done | Вторая линия: OKX EU Demo (`myokx`, `eea.okx.com`, 8 пар) |
+| `src/radar/global_ref.py` | Done | Третья линия (`ADR-005`): public USDT-эталон (`Binance`, `OKX`, `Bybit Global`) |
 | `src/radar/macro.py` | Done | Индексы S&P 500, NASDAQ, VIX |
 | `src/radar/tron.py` | Done | Радар USDT (TRC-20) с дедупликацией и фильтром `Transfer` |
-| `src/analytics.py` | Done | 4ч пульс аналитики (`Bybit vs OKX`, sparkline, рейтинг пар) + 12ч дайджест и ликбез |
+| `src/analytics.py` | Done | 4ч пульс (`Bybit vs OKX`, sparkline, `Global USDT Index`) + 12ч дайджест |
 | `src/alerts.py` | Done | Telegram-уведомления с fallback в консоль и редакцией токена |
 | `src/trader/client.py` | Done | CCXT-адаптер (`bybit`, `myokx`/`okx`), блок `mainnet`, fallback балансов |
 | `src/trader/paper.py` | Done | Kill Switch (`3%` / `10%`), `breakeven%` (`0.25%` fee), VIX-режим |
 | `src/trader/executor.py` | Done | Paper-ордера по `bid/ask`, комиссии, блок при Kill Switch |
 | `src/trader/smoke_check.py` | Done | Read-only проверка биржи (`BTC/USDC`, комиссии, балансы) |
 | `src/main.py` | Done | CLI: `collect`, `wallets`, `watch`, `report`, `digest --mode auto\|short\|full`, `demo-check`, `paper-*` |
-| `scripts/` | Done | `okx_collect.py`, `okx_smoke.py`, `pull_dbs.sh` (выгрузка БД в Colab) |
-| `deploy/` | Done | Systemd-юниты и таймеры (`collect`, `okx-collect`, `digest` 4ч, `failure-alert`) |
+| `scripts/` | Done | `okx_collect.py`, `global_collect.py`, `okx_smoke.py`, `pull_dbs.sh` |
+| `deploy/` | Done | Systemd-юниты и таймеры (`collect`, `okx-collect`, `global-collect`, `digest` 4ч, `failure-alert`) |
 
 ## Быстрый старт
 

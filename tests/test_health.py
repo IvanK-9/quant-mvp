@@ -98,6 +98,7 @@ class HealthTests(unittest.TestCase):
             by_name = {i.name: i for i in items_missing_analytics}
             self.assertEqual(by_name["Bybit"].status, "ok")
             self.assertEqual(by_name["OKX"].status, "stale")
+            self.assertEqual(by_name["Global"].status, "missing")
             self.assertEqual(by_name["Macro"].status, "ok")
             self.assertEqual(by_name["Tron"].status, "ok")
             self.assertEqual(by_name["Analytics"].status, "missing")
@@ -116,6 +117,7 @@ class HealthTests(unittest.TestCase):
             )
             self.assertIn("Bybit ✓ (5м)", line)
             self.assertIn("OKX ⚠ (1ч30м)", line)
+            self.assertIn("Global ✗", line)
             self.assertIn("Macro ✓ (10м)", line)
             self.assertIn("Tron ✓ (1)", line)
             self.assertIn("Analytics ✓ (2ч)", line)
