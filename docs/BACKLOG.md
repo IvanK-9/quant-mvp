@@ -4,8 +4,9 @@
 - [ ] Прогон 14 дней на Oracle Cloud VPS (`eu-stockholm-1`, таймер каждые 15 мин).
 
 ## To Do
-- [ ] Перевыпустить `OKX_API_SECRET` в OKX EU Demo (старый секрет передавался в чате) и обновить `/opt/quant-mvp/.env`.
+- [ ] Перевыпустить `OKX_API_SECRET` в OKX EU Demo и `OCI_BACKUP_PAR_URL` (write-only PAR) — старые значения передавались в чате — и обновить `/opt/quant-mvp/.env`.
 - [ ] Перевыпустить demo-ключ Bybit EU с привязкой к IP сервера и удалить старый.
+- [ ] Периодически проверять свободный слот `VM.Standard.A1.Flex` (`eu-stockholm-1 AD-1`) при необходимости расширения RAM.
 - [ ] При появлении `429` добавить `TRONGRID_API_KEY` в `.env` на VPS.
 - [ ] Закрыть 4 организационных вопроса из `ADR-001` до перехода на микро-бюджет.
 - [ ] Добавить CCXT-исполнение demo-ордеров после валидации 14-дневного прогона.
@@ -29,3 +30,6 @@
 - [x] Подключена вторая линия `OKX EU Demo` (`ccxt.myokx`, `eea.okx.com`, 8 пар, изолированная `data/okx_demo.db`, systemd-таймер каждые 15 мин, блок в Telegram-дайджесте, `v0.6.0`).
 - [x] Автоаналитика каждые 4ч (`Bybit vs OKX`, sparklines, рейтинг пар, `analytics_latest.json`), строка `Пульс: ✓/⚠` и `OKX EU Demo` в 15m алерте, `scripts/pull_dbs.sh` и расширенный Colab-ноутбук (`v0.7.0`).
 - [x] Третья линия `Global USDT Index` (`ADR-005`, public API без ключей: `Binance`, `OKX Global`, `Bybit Global`, `data/global_ref.db`, таймер 15 мин, блок в 15m/4ч/12ч Telegram-отчётах, `v0.8.0`).
+- [x] Добавлен 6-месячный бэктест `1h`-свечей (3 стратегии × 2 тарифа) в Colab-ноутбук (`651b685`).
+- [x] Настроен Budget Alert `zero-cost-guard` (`1 SEK`) и ежедневные атомарные бэкапы SQLite в Oracle Cloud Object Storage (`quant-mvp-backups`, `HTTP 200`, `02:30 UTC`).
+- [x] Накачен дизайн Google Stitch — адаптивный desktop/mobile HTML-дашборд `data/dashboard.html` (`v0.9.0`, `6b13cdc`).

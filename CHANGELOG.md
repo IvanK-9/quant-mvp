@@ -3,6 +3,9 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версионирование — SemVer (`v0.x.y`).
 
 ## [Unreleased]
+### Changed
+- `src/dashboard.py`: адаптивная 12-колоночная desktop-сетка (`max-w-[1280px]`, расширенные спарклайны `64×18`, 4×2 сетка OKX EU Demo на широком экране).
+- `notebooks/quant_mvp_analysis.ipynb`: 6-месячный бэктест `1h`-свечей (3 стратегии × 2 тарифа) с подробными комментариями на русском.
 
 ## [0.9.0] - 2026-12-26
 ### Added
