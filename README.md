@@ -67,6 +67,11 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -m unittest discover -v
 ```
 
+## Аналитика (Google Colab) и дизайн (Google Stitch)
+
+- [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/IvanK-9/quant-mvp/blob/main/notebooks/quant_mvp_analysis.ipynb) — анализ SQLite-баз `quant_mvp.db` (Bybit EU) и `okx_demo.db` (OKX EU Demo): таблицы `RNG% / BE% / spread_bps`, графики цен и спредов.
+- [design/DESIGN.md](design/DESIGN.md) — дизайн-токены, спецификация экранов для **Google Stitch** и инструкция подключения Stitch MCP.
+
 ## Документация
 
 - [CHANGELOG.md](CHANGELOG.md) — история версий и известные ограничения.
