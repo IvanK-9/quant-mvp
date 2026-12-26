@@ -3,9 +3,15 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версионирование — SemVer (`v0.x.y`).
 
 ## [Unreleased]
+
+## [0.9.1] - 2026-12-26
 ### Changed
-- `src/dashboard.py`: адаптивная 12-колоночная desktop-сетка (`max-w-[1280px]`, расширенные спарклайны `64×18`, 4×2 сетка OKX EU Demo на широком экране).
+- `src/dashboard.py`: убраны `cdn.tailwindcss.com`, `Material Symbols` CDN и inline `<script>`; вместо них — чистый встроенный CSS (адаптивная 12-колоночная desktop-сетка `max-w-[1280px]`, спарклайны `64×18`, 4×2 сетка OKX EU Demo) и нативный `<details>/<summary>` для блока «Ликбез».
 - `notebooks/quant_mvp_analysis.ipynb`: 6-месячный бэктест `1h`-свечей (3 стратегии × 2 тарифа) с подробными комментариями на русском.
+
+### Added
+- `src/alerts.py`: функция `send_document` для отправки файлов через Telegram Bot API.
+- `src/main.py`: флаг `--notify` у команды `dashboard` и автоотправка `dashboard.html` файлом в Telegram вместе с полным 12ч дайджестом (`07:00` и `19:00 UTC`).
 
 ## [0.9.0] - 2026-12-26
 ### Added

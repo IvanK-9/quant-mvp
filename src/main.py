@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.alerts import send_alert
+from src.alerts import send_alert, send_document
 from src.analytics import build_analytics_pulse_html, build_digest_html, resolve_digest_mode
 from src.config import load_settings
 from src.dashboard import DEFAULT_DASHBOARD_PATH, write_dashboard_html
@@ -491,6 +491,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dash = sub.add_parser("dashboard", help="Сгенерировать HTML-дашборд в стиле Google Stitch.")
     p_dash.add_argument("--hours", type=int, default=12, help="Глубина выборки в часах (>= 1).")
     p_dash.add_argument("--out", type=Path, default=None, help="Путь к HTML-файлу (по умолчанию data/dashboard.html).")
+    p_dash.add_argument("--notify", action="store_true", help="Отправить dashboard.html файлом в Telegram.")
 
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
 
@@ -534,6 +535,12 @@ def main(argv: list[str] | None = None) -> int:
         out_path = args.out if args.out is not None else args.db.parent / DEFAULT_DASHBOARD_PATH.name
         saved = write_dashboard_html(out_path=out_path, hours=max(1, args.hours), db_path=args.db)
         print(f"Dashboard saved: {saved}")
+        if args.notify:
+            send_document(
+                saved,
+                load_settings(),
+                caption=f"quant-mvp dashboard ({max(1, args.hours)}h)",
+            )
         return 0
     if args.command == "digest":
         resolved_mode, default_hours = resolve_digest_mode(args.mode)
@@ -551,14 +558,21 @@ def main(argv: list[str] | None = None) -> int:
                 db_path=args.db,
                 state_path=state_path,
             )
-        write_dashboard_html(
+        dash_path = write_dashboard_html(
             out_path=args.db.parent / DEFAULT_DASHBOARD_PATH.name,
             hours=12,
             db_path=args.db,
         )
         print(digest_html)
         if args.notify:
-            send_alert(digest_html, load_settings(), parse_mode="HTML")
+            settings = load_settings()
+            send_alert(digest_html, settings, parse_mode="HTML")
+            if resolved_mode == "full":
+                send_document(
+                    dash_path,
+                    settings,
+                    caption="quant-mvp · Живой дашборд (12ч, открывается без интернета)",
+                )
         return 0
     if args.command == "demo-check":
         return run_smoke_check()

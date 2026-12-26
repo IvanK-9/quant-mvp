@@ -76,7 +76,10 @@ class DashboardTests(unittest.TestCase):
             self.assertIn("Global USDT Index · Ref", html_out)
             self.assertIn("7,772.10 USDT", html_out)
             self.assertIn("polyline points=", html_out)
-            self.assertIn("bg-negative-container", html_out)  # SOLEUR > 25 bps
+            self.assertIn("badge-neg", html_out)  # SOLEUR > 25 bps
+            self.assertNotIn("cdn.tailwindcss.com", html_out)
+            self.assertNotIn("<script", html_out)
+            self.assertIn('<details class="lesson" open>', html_out)
 
 
 if __name__ == "__main__":
