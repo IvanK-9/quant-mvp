@@ -10,8 +10,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.alerts import send_alert
-from src.analytics import build_digest_html
+from src.analytics import build_analytics_pulse_html, build_digest_html, resolve_digest_mode
 from src.config import load_settings
+from src.health import DEFAULT_ANALYTICS_STATE_NAME, collect_system_health, format_health_line
 from src.radar.macro import fetch_macro_indices
 from src.radar.market import fetch_bybit_eu_tickers
 from src.radar.tron import fetch_tron_usdt_events, format_wallet_event
@@ -180,9 +181,13 @@ def build_telegram_report(
 
     ks_badge = "🛑 STOP" if ks.triggered else "✅ OK"
     now_hm = datetime.now(timezone.utc).strftime("%d.%m %H:%M UTC")
+    health_line = format_health_line(
+        collect_system_health(db_path=db_path, okx_db_path=okx_db_path)
+    )
     parts: list[str] = [
         f"<b>quant-mvp</b> · {now_hm}",
         f"Рынок: {_vix_badge(vix_price)} · Риск: {ks_badge}",
+        html.escape(health_line),
     ]
 
     # Таблица spot-пар и проверка порога безубыточности.
@@ -439,7 +444,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_report.add_argument("--notify", action="store_true", help="Отправить HTML-сводку в Telegram.")
 
     p_digest = sub.add_parser("digest", help="Сводный разбор за окно и мини-ликбез.")
-    p_digest.add_argument("--hours", type=int, default=12, help="Глубина выборки в часах (>= 1).")
+    p_digest.add_argument("--hours", type=int, default=None, help="Глубина выборки в часах (>= 1).")
+    p_digest.add_argument(
+        "--mode",
+        choices=("auto", "short", "full"),
+        default="full",
+        help="Режим: full (12ч + ликбез), short (4ч пульс), auto (full в 07/19 UTC, short иначе).",
+    )
     p_digest.add_argument("--notify", action="store_true", help="Отправить разбор в Telegram.")
 
     sub.add_parser("demo-check", help="Read-only проверка подключения к Bybit EU Demo.")
@@ -481,7 +492,21 @@ def main(argv: list[str] | None = None) -> int:
             send_alert(build_telegram_report(db_path=args.db), load_settings(), parse_mode="HTML")
         return 0
     if args.command == "digest":
-        digest_html = build_digest_html(hours=max(1, args.hours), db_path=args.db)
+        resolved_mode, default_hours = resolve_digest_mode(args.mode)
+        hours = max(1, args.hours if args.hours is not None else default_hours)
+        state_path = args.db.parent / DEFAULT_ANALYTICS_STATE_NAME
+        if resolved_mode == "short":
+            digest_html = build_analytics_pulse_html(
+                hours=hours,
+                db_path=args.db,
+                state_path=state_path,
+            )
+        else:
+            digest_html = build_digest_html(
+                hours=hours,
+                db_path=args.db,
+                state_path=state_path,
+            )
         print(digest_html)
         if args.notify:
             send_alert(digest_html, load_settings(), parse_mode="HTML")

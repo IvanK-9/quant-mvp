@@ -104,10 +104,19 @@ class CliTests(unittest.TestCase):
 
             html_msg = build_telegram_report(db)
             self.assertIn("<pre>", html_msg)
+            self.assertIn("Пульс: Bybit", html_msg)
             self.assertIn("🟢 calm", html_msg)
             self.assertIn("⚡ <b>ETHUSDC</b> +0.80%", html_msg)
             self.assertIn("https://tronscan.org/#/transaction/ad1bd29c85abcdef", html_msg)
             self.assertIn("Equity: <b>1000.00 USDC</b>", html_msg)
+
+    def test_digest_mode_flag(self) -> None:
+        parser = build_parser()
+        args = parser.parse_args(["digest", "--mode", "auto", "--notify"])
+        self.assertEqual(args.command, "digest")
+        self.assertEqual(args.mode, "auto")
+        self.assertIsNone(args.hours)
+        self.assertTrue(args.notify)
 
 
 if __name__ == "__main__":

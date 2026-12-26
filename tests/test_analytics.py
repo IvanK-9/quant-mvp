@@ -151,6 +151,37 @@ class AnalyticsTests(unittest.TestCase):
             self.assertIn("OKX EU Demo · 2-я линия (1 пар)", digest_with_okx)
             self.assertIn("BTCUSDC", digest_with_okx)
             self.assertIn("Мин. спред: <b>BTCUSDC</b>", digest_with_okx)
+            self.assertIn("Bybit (Live) vs OKX (Demo)", digest_with_okx)
+            self.assertIn("Open in Google Colab", digest_with_okx)
+
+            state_path = Path(tmp) / "analytics_latest.json"
+            from src.analytics import (
+                build_analytics_pulse_html,
+                build_sparkline,
+                resolve_digest_mode,
+            )
+            import json
+
+            self.assertEqual(build_sparkline([10.0, 10.0, 10.0]), "▄▄▄")
+            self.assertEqual(len(build_sparkline([float(i) for i in range(20)], width=8)), 8)
+            self.assertEqual(resolve_digest_mode("auto", datetime(2026, 12, 26, 7, 0, tzinfo=timezone.utc)), ("full", 12))
+            self.assertEqual(resolve_digest_mode("auto", datetime(2026, 12, 26, 11, 0, tzinfo=timezone.utc)), ("short", 4))
+
+            pulse = build_analytics_pulse_html(
+                hours=4,
+                db_path=db,
+                now_utc=now,
+                okx_db_path=okx_db,
+                state_path=state_path,
+            )
+            self.assertIn("Пульс аналитики (4ч)", pulse)
+            self.assertIn("Bybit (Live) vs OKX (Demo)", pulse)
+            self.assertIn("Open in Google Colab", pulse)
+            self.assertTrue(state_path.exists())
+            saved_state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved_state["mode"], "short")
+            self.assertEqual(saved_state["hours"], 4)
+            self.assertTrue(saved_state["cross_exchange"])
 
 
 if __name__ == "__main__":

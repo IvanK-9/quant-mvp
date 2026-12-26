@@ -1,8 +1,8 @@
 [Unit]
-Description=Run quant-mvp analytics digest twice daily (07:00 & 19:00 UTC / 08:00 & 20:00 CET)
+Description=Run quant-mvp analytics every 4h (07/19 UTC full, 03/11/15/23 UTC short pulse)
 
 [Timer]
-OnCalendar=*-*-* 07,19:00:00 UTC
+OnCalendar=*-*-* 03,07,11,15,19,23:00:00 UTC
 Persistent=true
 
 [Install]

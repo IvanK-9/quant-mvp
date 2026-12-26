@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import html
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,6 +12,10 @@ from src.storage import DEFAULT_DB_PATH, _connect, init_db
 from src.trader.paper import classify_vix_regime, estimate_round_trip_breakeven_pct
 
 _OKX_MAKER_ROUND_TRIP_PCT = 0.20  # 0.10% maker * 2 (ADR-004)
+_SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
+COLAB_NOTEBOOK_URL = (
+    "https://colab.research.google.com/github/IvanK-9/quant-mvp/blob/main/notebooks/quant_mvp_analysis.ipynb"
+)
 
 _LIKBEZ_LESSONS: tuple[tuple[str, str], ...] = (
     (
@@ -60,6 +65,16 @@ class PairWindowStats:
     max_spread_bps: float
     be_bybit_pct: float
     be_okx_maker_pct: float
+    sparkline: str = ""
+
+
+@dataclass(frozen=True)
+class CrossExchangeStat:
+    symbol: str
+    bybit_spread_bps: float
+    okx_spread_bps: float
+    spread_diff_bps: float
+    basis_pct: float
 
 
 @dataclass(frozen=True)
@@ -70,6 +85,119 @@ class MacroWindowStats:
     first_price: float
     last_price: float
     change_pct: float
+
+
+def build_sparkline(values: list[float], width: int = 8) -> str:
+    """Строит компактный текстовый спарклайн из ряда цен."""
+    if not values:
+        return ""
+    if width <= 0:
+        return ""
+    if len(values) <= width:
+        sampled = values
+    elif width == 1:
+        sampled = [values[-1]]
+    else:
+        step = (len(values) - 1) / float(width - 1)
+        sampled = [values[round(i * step)] for i in range(width)]
+
+    lo = min(sampled)
+    hi = max(sampled)
+    if hi <= lo:
+        return "▄" * len(sampled)
+    scale = len(_SPARK_BLOCKS) - 1
+    return "".join(
+        _SPARK_BLOCKS[min(scale, max(0, int(round((v - lo) / (hi - lo) * scale))))]
+        for v in sampled
+    )
+
+
+def compute_cross_exchange_stats(
+    bybit_pairs: list[PairWindowStats],
+    okx_pairs: list[PairWindowStats],
+) -> list[CrossExchangeStat]:
+    """Сравнивает спред и цену по общим парам Bybit EU (live) и OKX EU (demo)."""
+    okx_map = {p.symbol: p for p in okx_pairs}
+    results: list[CrossExchangeStat] = []
+    for bp in bybit_pairs:
+        op = okx_map.get(bp.symbol)
+        if op is None:
+            continue
+        basis = ((op.last_price - bp.last_price) / bp.last_price * 100.0) if bp.last_price > 0 else 0.0
+        results.append(
+            CrossExchangeStat(
+                symbol=bp.symbol,
+                bybit_spread_bps=bp.avg_spread_bps,
+                okx_spread_bps=op.avg_spread_bps,
+                spread_diff_bps=round(op.avg_spread_bps - bp.avg_spread_bps, 2),
+                basis_pct=round(basis, 2),
+            )
+        )
+    return results
+
+
+def score_pair_candidate(
+    stat: PairWindowStats,
+    *,
+    is_okx: bool,
+    min_samples: int,
+) -> tuple[int, str]:
+    """5-критерийный чек-лист отбора пары (совпадает с ноутбуком Google Colab)."""
+    be = stat.be_okx_maker_pct if is_okx else stat.be_bybit_pct
+    max_be = 0.35 if is_okx else 0.60
+    ratio = (stat.range_pct / be) if be > 0 else 0.0
+
+    checks = (
+        stat.samples >= min_samples,
+        stat.avg_spread_bps <= 10.0,
+        be <= max_be,
+        ratio >= 2.0,
+        stat.symbol.endswith("USDC"),
+    )
+    score = sum(1 for ok in checks if ok)
+    if score >= 4:
+        return score, "★"
+    if score >= 2:
+        return score, "•"
+    return score, "·"
+
+
+def resolve_digest_mode(mode: str, now_utc: datetime | None = None) -> tuple[str, int]:
+    """Возвращает (resolved_mode, hours) для запуска автоаналитики."""
+    norm = (mode or "auto").strip().lower()
+    if norm == "full":
+        return "full", 12
+    if norm == "short":
+        return "short", 4
+    now = now_utc or datetime.now(timezone.utc)
+    if now.hour in (7, 19):
+        return "full", 12
+    return "short", 4
+
+
+def save_analytics_state(
+    state_path: Path,
+    *,
+    mode: str,
+    hours: int,
+    bybit_pairs: list[PairWindowStats],
+    okx_pairs: list[PairWindowStats],
+    cross_stats: list[CrossExchangeStat],
+    now_utc: datetime,
+) -> None:
+    """Атомарно сохраняет последний срез аналитики в JSON для пульса и Colab."""
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "generated_at_utc": now_utc.isoformat(timespec="seconds"),
+        "mode": mode,
+        "hours": hours,
+        "bybit_pairs": [asdict(p) for p in bybit_pairs],
+        "okx_pairs": [asdict(p) for p in okx_pairs],
+        "cross_exchange": [asdict(c) for c in cross_stats],
+    }
+    tmp_path = state_path.with_suffix(state_path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp_path.replace(state_path)
 
 
 def _pick_lesson(now_utc: datetime) -> tuple[str, str]:
@@ -147,6 +275,7 @@ def collect_window_stats(
                     max_spread_bps=round(max_sp, 2),
                     be_bybit_pct=be_bybit,
                     be_okx_maker_pct=be_okx,
+                    sparkline=build_sparkline(prices, width=8),
                 )
             )
 
@@ -198,17 +327,127 @@ def collect_window_stats(
     return pair_stats, macro_stats, wallet_summary, min_ts, max_ts
 
 
+def _format_cross_exchange_block(cross_stats: list[CrossExchangeStat]) -> str:
+    rows = ["PAIR     SPR_B  SPR_O   DIFF  BASIS%"]
+    for c in cross_stats:
+        rows.append(
+            f"{c.symbol:<7} {c.bybit_spread_bps:>5.1f}  {c.okx_spread_bps:>5.1f} {c.spread_diff_bps:>+6.1f} {c.basis_pct:>+6.2f}%"
+        )
+    return "\n<b>Bybit (Live) vs OKX (Demo)</b>\n<pre>" + html.escape("\n".join(rows)) + "</pre>"
+
+
+def _colab_footer() -> str:
+    return f'📎 <a href="{html.escape(COLAB_NOTEBOOK_URL)}">Open in Google Colab</a>'
+
+
+def build_analytics_pulse_html(
+    hours: int = 4,
+    db_path: Path = DEFAULT_DB_PATH,
+    now_utc: datetime | None = None,
+    okx_db_path: Path | None = None,
+    state_path: Path | None = None,
+) -> str:
+    """Короткий 4-часовой аналитический срез: sparkline, RNG/BE, Bybit vs OKX и Colab."""
+    now = now_utc or datetime.now(timezone.utc)
+    pair_stats, macro_stats, _, min_ts, max_ts = collect_window_stats(
+        hours=hours, db_path=db_path, now_utc=now
+    )
+    resolved_okx_db = okx_db_path if okx_db_path is not None else db_path.parent / "okx_demo.db"
+    okx_pairs: list[PairWindowStats] = []
+    if resolved_okx_db.exists():
+        okx_pairs, _, _, _, _ = collect_window_stats(
+            hours=hours, db_path=resolved_okx_db, now_utc=now
+        )
+
+    cross_stats = compute_cross_exchange_stats(pair_stats, okx_pairs)
+    if state_path is not None:
+        save_analytics_state(
+            state_path,
+            mode="short",
+            hours=hours,
+            bybit_pairs=pair_stats,
+            okx_pairs=okx_pairs,
+            cross_stats=cross_stats,
+            now_utc=now,
+        )
+
+    lines: list[str] = [
+        f"📈 <b>quant-mvp · Пульс аналитики ({hours}ч)</b>",
+        f"Окно: <code>{now.strftime('%d.%m %H:%M UTC')}</code>",
+    ]
+    if not pair_stats:
+        lines.append("\n<i>За выбранное окно данных в SQLite пока нет.</i>")
+        return "\n".join(lines)
+
+    samples = max(p.samples for p in pair_stats)
+    expected = max(1, hours * 4)
+    uptime_pct = min(100, round((samples / expected) * 100))
+    span = f"{min_ts[11:16]}–{max_ts[11:16]} UTC" if min_ts and max_ts else "—"
+    lines.append(f"Собрано: <b>{samples}</b> срезов ({span}, охват ~{uptime_pct}%)")
+
+    min_samples = max(2, hours * 2)
+    b_rows = ["PAIR     Δ%    RNG/BE  TREND"]
+    for p in pair_stats:
+        ratio = (p.range_pct / p.be_bybit_pct) if p.be_bybit_pct > 0 else 0.0
+        _, mark = score_pair_candidate(p, is_okx=False, min_samples=min_samples)
+        b_rows.append(f"{mark}{p.symbol:<7} {p.change_pct:>+5.2f}% {ratio:>4.1f}x  {p.sparkline}")
+    lines.append("\n<b>Bybit EU · 1-я линия</b>\n<pre>" + html.escape("\n".join(b_rows)) + "</pre>")
+
+    if okx_pairs:
+        o_rows = ["PAIR      SPR   RNG/BE  SCORE"]
+        for p in okx_pairs:
+            ratio = (p.range_pct / p.be_okx_maker_pct) if p.be_okx_maker_pct > 0 else 0.0
+            score, mark = score_pair_candidate(p, is_okx=True, min_samples=min_samples)
+            o_rows.append(f"{mark}{p.symbol:<8} {p.avg_spread_bps:>5.1f} {ratio:>5.1f}x   {score}/5")
+        lines.append(
+            f"\n<b>OKX EU Demo · 2-я линия ({len(okx_pairs)} пар)</b>\n"
+            "<pre>" + html.escape("\n".join(o_rows)) + "</pre>"
+        )
+
+    if cross_stats:
+        lines.append(_format_cross_exchange_block(cross_stats))
+
+    vix_price = next((m.last_price for m in macro_stats if m.ticker == "^VIX"), None)
+    if vix_price is not None:
+        lines.append(f"\nРежим VIX: <code>{html.escape(classify_vix_regime(vix_price))}</code> ({vix_price:.2f})")
+
+    lines.append("\n" + _colab_footer())
+    return "\n".join(lines)
+
+
 def build_digest_html(
     hours: int = 12,
     db_path: Path = DEFAULT_DB_PATH,
     now_utc: datetime | None = None,
     okx_db_path: Path | None = None,
+    state_path: Path | None = None,
 ) -> str:
     """Формирует аналитический разбор и мини-ликбез в формате Telegram HTML."""
     now = now_utc or datetime.now(timezone.utc)
     pair_stats, macro_stats, wallet_sum, min_ts, max_ts = collect_window_stats(
         hours=hours, db_path=db_path, now_utc=now
     )
+    resolved_okx_db = okx_db_path if okx_db_path is not None else db_path.parent / "okx_demo.db"
+    okx_pairs: list[PairWindowStats] = []
+    okx_min_ts = ""
+    okx_max_ts = ""
+    if resolved_okx_db.exists():
+        okx_pairs, _, _, okx_min_ts, okx_max_ts = collect_window_stats(
+            hours=hours, db_path=resolved_okx_db, now_utc=now
+        )
+
+    cross_stats = compute_cross_exchange_stats(pair_stats, okx_pairs)
+    if state_path is not None:
+        save_analytics_state(
+            state_path,
+            mode="full",
+            hours=hours,
+            bybit_pairs=pair_stats,
+            okx_pairs=okx_pairs,
+            cross_stats=cross_stats,
+            now_utc=now,
+        )
+
     session_label = "Утренний разбор" if now.hour < 13 else "Вечерний разбор"
 
     lines: list[str] = [
@@ -233,28 +472,34 @@ def build_digest_html(
         )
     lines.append("\n<b>Рынок за окно</b>\n<pre>" + html.escape("\n".join(table_rows)) + "</pre>")
 
-    resolved_okx_db = okx_db_path if okx_db_path is not None else db_path.parent / "okx_demo.db"
-    if resolved_okx_db.exists():
-        okx_pairs, _, _, okx_min_ts, okx_max_ts = collect_window_stats(
-            hours=hours, db_path=resolved_okx_db, now_utc=now
-        )
-        if okx_pairs:
-            okx_samples = max(p.samples for p in okx_pairs)
-            okx_span = f"{okx_min_ts[11:16]}–{okx_max_ts[11:16]} UTC" if okx_min_ts and okx_max_ts else "—"
-            okx_rows = ["PAIR       Δ%     RNG%    SPR   BE_M"]
-            for p in okx_pairs:
-                okx_rows.append(
-                    f"{p.symbol:<8} {p.change_pct:>+6.2f}% {p.range_pct:>5.2f}% {p.avg_spread_bps:>5.1f}  {p.be_okx_maker_pct:.2f}"
-                )
-            okx_best_sp = min(okx_pairs, key=lambda x: x.avg_spread_bps)
-            okx_best_rng = max(okx_pairs, key=lambda x: x.range_pct)
-            lines.append(
-                f"\n<b>OKX EU Demo · 2-я линия ({len(okx_pairs)} пар)</b>\n"
-                f"Собрано: <b>{okx_samples}</b> срезов ({okx_span})\n"
-                "<pre>" + html.escape("\n".join(okx_rows)) + "</pre>\n"
-                f"Мин. спред: <b>{html.escape(okx_best_sp.symbol)}</b> ({okx_best_sp.avg_spread_bps:.2f} bps) · "
-                f"Макс. размах: <b>{html.escape(okx_best_rng.symbol)}</b> ({okx_best_rng.range_pct:.2f}%)"
+    min_samples = max(2, hours * 2)
+    if okx_pairs:
+        okx_samples = max(p.samples for p in okx_pairs)
+        okx_span = f"{okx_min_ts[11:16]}–{okx_max_ts[11:16]} UTC" if okx_min_ts and okx_max_ts else "—"
+        okx_rows = ["PAIR       Δ%     RNG%    SPR   BE_M"]
+        for p in okx_pairs:
+            okx_rows.append(
+                f"{p.symbol:<8} {p.change_pct:>+6.2f}% {p.range_pct:>5.2f}% {p.avg_spread_bps:>5.1f}  {p.be_okx_maker_pct:.2f}"
             )
+        okx_best_sp = min(okx_pairs, key=lambda x: x.avg_spread_bps)
+        okx_best_rng = max(okx_pairs, key=lambda x: x.range_pct)
+        okx_top = [
+            f"{p.symbol}({score_pair_candidate(p, is_okx=True, min_samples=min_samples)[0]}/5)"
+            for p in okx_pairs
+            if score_pair_candidate(p, is_okx=True, min_samples=min_samples)[0] >= 4
+        ]
+        top_txt = f"\nКандидаты (≥4/5): <code>{', '.join(okx_top)}</code>" if okx_top else ""
+        lines.append(
+            f"\n<b>OKX EU Demo · 2-я линия ({len(okx_pairs)} пар)</b>\n"
+            f"Собрано: <b>{okx_samples}</b> срезов ({okx_span})\n"
+            "<pre>" + html.escape("\n".join(okx_rows)) + "</pre>\n"
+            f"Мин. спред: <b>{html.escape(okx_best_sp.symbol)}</b> ({okx_best_sp.avg_spread_bps:.2f} bps) · "
+            f"Макс. размах: <b>{html.escape(okx_best_rng.symbol)}</b> ({okx_best_rng.range_pct:.2f}%)"
+            f"{top_txt}"
+        )
+
+    if cross_stats:
+        lines.append(_format_cross_exchange_block(cross_stats))
 
     # Автоматические выводы по реальным цифрам.
     by_range = max(pair_stats, key=lambda x: x.range_pct)
@@ -307,4 +552,5 @@ def build_digest_html(
 
     lesson_title, lesson_body = _pick_lesson(now)
     lines.append(f"\n🎓 <b>Ликбез · {html.escape(lesson_title)}</b>\n{html.escape(lesson_body)}")
+    lines.append("\n" + _colab_footer())
     return "\n".join(lines)

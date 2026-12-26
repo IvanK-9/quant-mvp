@@ -1,5 +1,5 @@
 [Unit]
-Description=quant-mvp 2x daily analytics digest and likbez
+Description=quant-mvp 4h analytics pulse and 2x daily full digest
 After=network-online.target
 Wants=network-online.target
 OnFailure=quant-mvp-failure-alert@%n.service
@@ -10,7 +10,7 @@ User=ubuntu
 Group=ubuntu
 WorkingDirectory=/opt/quant-mvp
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/quant-mvp/.venv/bin/python -m src.main digest --hours 12 --notify
+ExecStart=/opt/quant-mvp/.venv/bin/python -m src.main digest --mode auto --notify
 TimeoutStartSec=60
 NoNewPrivileges=true
 PrivateTmp=true

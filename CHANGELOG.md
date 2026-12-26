@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+### Added
+- Модуль проверки свежести подсистем `src/health.py` (`collect_system_health`, `format_health_line`) и строка `Пульс: Bybit ✓ · OKX ✓ · Macro ✓ · Tron ✓ · Analytics ✓` в каждом 15-минутном Telegram-алерте (`src/main.py`).
+- Блок `Spot · OKX EU Demo` (8 пар) в 15-минутных Telegram-алертах (`build_telegram_report`).
+- 4-часовой аналитический пульс `build_analytics_pulse_html` в `src/analytics.py`: текстовые спарклайны (`▁▂▃▄▅▆▇█`), отношение `RNG/BE`, 5-критерийный рейтинг отбора пар (`★/•/·`), кросс-биржевое сравнение `Bybit (Live) vs OKX (Demo)` (`spread_diff_bps`, `basis_%`), атомарное сохранение `data/analytics_latest.json` и ссылка `Open in Google Colab`.
+- Флаг `--mode auto|short|full` в команде `digest`; таймер `deploy/quant-mvp-digest.timer` переведён на запуск каждые 4 часа (`03,07,11,15,19,23 UTC`: полный разбор в `07/19`, короткий срез в остальные слоты).
+- Ноутбук `notebooks/quant_mvp_analysis.ipynb` расширен кросс-биржевым сравнением `Bybit vs OKX`, матрицей корреляций 15m-доходностей и чек-листом отбора пар (совпадает с `src/analytics.py`); добавлен скрипт `scripts/pull_dbs.sh` для выгрузки баз с VPS в Colab.
+- Дизайн-спецификация `design/DESIGN.md` для Google Stitch.
+- Юнит-тесты `tests/test_health.py` и расширенные проверки в `tests/test_analytics.py` и `tests/test_cli.py`.
+
 ## [0.6.0] - 2026-12-25
 ### Added
 - Адаптер второй линии `src/radar/okx_market.py` (`ccxt.myokx`, `eea.okx.com`, `set_sandbox_mode(True)`) для 8 spot-пар: `BTC/USDC`, `ETH/USDC`, `SOL/USDC`, `BTC/EUR`, `DOGE/USDC`, `LINK/USDC`, `ETH/EUR`, `SOL/EUR`.
