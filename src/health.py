@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,7 +67,7 @@ def _query_max_ts(db_path: Path, table: str) -> tuple[str | None, int | None]:
     if not db_path.exists():
         return None, None
     try:
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn:
             row = conn.execute(f"SELECT MAX(ts_utc), COUNT(*) FROM {table}").fetchone()
     except sqlite3.Error:
         return None, None

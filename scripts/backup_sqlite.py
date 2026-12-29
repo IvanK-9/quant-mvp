@@ -7,6 +7,7 @@ import sqlite3
 import sys
 import tarfile
 import tempfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,7 +25,7 @@ KEEP_LOCAL_BACKUPS = 7
 
 def _sqlite_online_backup(src: Path, dst: Path) -> None:
     """Создаёт согласованную копию SQLite-базы даже при параллельной записи."""
-    with sqlite3.connect(src) as src_conn, sqlite3.connect(dst) as dst_conn:
+    with closing(sqlite3.connect(src)) as src_conn, closing(sqlite3.connect(dst)) as dst_conn:
         src_conn.backup(dst_conn)
 
 
