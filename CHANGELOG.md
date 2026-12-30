@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-30
+### Added
+- Поддержка `GEMINI_API_KEY` и `GEMINI_MODEL` в `src/radar/news.py` (`gemini_api` → `finbert_api` → `lexicon` fallback): оценка всей пачки RSS-заголовков одним JSON-запросом с учётом крипто-контекста.
+- Тест `_parse_gemini_response` в `tests/test_news.py` (всего 38 тестов).
+
 ## [0.10.1] - 2026-12-30
 ### Added
 - Часовой systemd-таймер новостей `deploy/quant-mvp-news.service` + `deploy/quant-mvp-news.timer` для накопления плотного временного ряда `news_sentiment`.

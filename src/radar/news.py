@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -18,6 +19,9 @@ DEFAULT_RSS_FEEDS: tuple[tuple[str, str], ...] = (
 
 _HF_FINBERT_URLS: tuple[str, ...] = (
     "https://router.huggingface.co/hf-inference/models/ProsusAI/finbert",
+)
+_GEMINI_URL_TEMPLATE = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
 
 _POS_WORDS = frozenset({
@@ -110,13 +114,74 @@ def score_with_hf_finbert(
     raise RuntimeError(last_err)
 
 
+def _parse_gemini_response(payload: Any, expected_len: int) -> list[tuple[str, float, float]]:
+    candidates = payload.get("candidates") if isinstance(payload, dict) else None
+    if not isinstance(candidates, list) or not candidates:
+        raise ValueError("Missing candidates in Gemini response")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    raw_text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
+    items = json.loads(raw_text)
+    if not isinstance(items, list) or len(items) != expected_len:
+        raise ValueError(f"Expected {expected_len} Gemini items, got {type(items).__name__}")
+
+    by_idx: dict[int, tuple[str, float, float]] = {}
+    for pos, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise ValueError("Invalid item in Gemini array")
+        idx = int(item.get("idx", pos))
+        lbl = str(item.get("label") or "neutral").strip().lower()
+        if lbl not in ("positive", "negative", "neutral"):
+            lbl = "neutral"
+        conf = max(0.0, min(1.0, float(item.get("score") or 0.5)))
+        conf = round(conf, 3)
+        signed = conf if lbl == "positive" else (-conf if lbl == "negative" else 0.0)
+        by_idx[idx] = (lbl, conf, round(signed, 3))
+
+    return [by_idx[i] for i in range(expected_len)]
+
+
+def score_with_gemini(
+    titles: list[str],
+    api_key: str,
+    model: str = "gemini-2.5-flash",
+    timeout: int = 20,
+) -> list[tuple[str, float, float]]:
+    """Оценивает пачку заголовков через Gemini API (1 запрос на все заголовки)."""
+    if not titles:
+        return []
+    numbered = "\n".join(f"{i}. {t[:240]}" for i, t in enumerate(titles))
+    prompt = (
+        "Classify crypto/macro market sentiment for each headline below. "
+        "Return a JSON array with one object per headline: "
+        '[{"idx": 0, "label": "positive|negative|neutral", "score": 0.0..1.0}]. '
+        "Treat hacks, lawsuits, bans, selloffs, macro drops as negative; "
+        "ETF approvals, inflows, rallies as positive; clickbait/trivia as neutral.\n\n"
+        f"{numbered}"
+    )
+    url = _GEMINI_URL_TEMPLATE.format(model=model.strip())
+    response = requests.post(
+        url,
+        headers={"x-goog-api-key": api_key.strip(), "Content-Type": "application/json"},
+        json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+        },
+        timeout=timeout,
+    )
+    if not response.ok:
+        raise RuntimeError(f"Gemini API HTTP {response.status_code}: {response.text[:200]}")
+    return _parse_gemini_response(response.json(), len(titles))
+
+
 def fetch_and_score_news(
     hf_token: str = "",
+    gemini_api_key: str = "",
+    gemini_model: str = "gemini-2.5-flash",
     feeds: tuple[tuple[str, str], ...] = DEFAULT_RSS_FEEDS,
     per_feed_limit: int = 8,
     timeout: int = 12,
 ) -> tuple[list[NewsSentiment], list[str]]:
-    """Собирает RSS-заголовки и оценивает через FinBERT API либо словарный fallback."""
+    """Собирает RSS-заголовки и оценивает (Gemini API -> FinBERT API -> словарь)."""
     ts_utc = datetime.now(timezone.utc).isoformat(timespec="seconds")
     raw_items: list[tuple[str, str]] = []
     seen_titles: set[str] = set()
@@ -141,16 +206,26 @@ def fetch_and_score_news(
         return [], errors
 
     titles = [t for _, t in raw_items]
+    scored: list[tuple[str, float, float]] | None = None
     scorer = "lexicon"
-    if hf_token.strip():
+
+    if gemini_api_key.strip():
+        try:
+            scored = score_with_gemini(titles, api_key=gemini_api_key, model=gemini_model)
+            scorer = "gemini_api"
+        except Exception as exc:
+            errors.append(f"Gemini API fallback: {exc}")
+
+    if scored is None and hf_token.strip():
         try:
             scored = score_with_hf_finbert(titles, hf_token=hf_token.strip())
             scorer = "finbert_api"
         except Exception as exc:
             errors.append(f"FinBERT API fallback to lexicon: {exc}")
-            scored = [score_lexicon(t) for t in titles]
-    else:
+
+    if scored is None:
         scored = [score_lexicon(t) for t in titles]
+        scorer = "lexicon"
 
     results = [
         NewsSentiment(

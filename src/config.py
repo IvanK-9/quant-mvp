@@ -67,6 +67,8 @@ class Settings:
     tron_min_amount_usdt: float = 1000.0
     trongrid_api_key: str = ""
     hf_token: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -87,6 +89,8 @@ class Settings:
             tron_min_amount_usdt=_parse_float(os.getenv("TRON_MIN_AMOUNT_USDT"), 1000.0),
             trongrid_api_key=os.getenv("TRONGRID_API_KEY", "").strip(),
             hf_token=os.getenv("HF_TOKEN", "").strip(),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
         )
 
 

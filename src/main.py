@@ -337,9 +337,13 @@ def run_wallets(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
 
 
 def run_news(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
-    """Собирает RSS-заголовки и оценивает их тональность (FinBERT API или словарный fallback)."""
+    """Собирает RSS-заголовки и оценивает их тональность (Gemini API / FinBERT / словарь)."""
     settings = load_settings()
-    items, errors = fetch_and_score_news(hf_token=settings.hf_token)
+    items, errors = fetch_and_score_news(
+        hf_token=settings.hf_token,
+        gemini_api_key=settings.gemini_api_key,
+        gemini_model=settings.gemini_model,
+    )
     inserted = save_news_sentiment(items, db_path)
     for err in errors:
         print(f"  [warn] news: {err}")

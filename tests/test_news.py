@@ -6,7 +6,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.radar.news import _parse_hf_batch_response, parse_rss_headlines, score_lexicon
+from src.radar.news import (
+    _parse_gemini_response,
+    _parse_hf_batch_response,
+    parse_rss_headlines,
+    score_lexicon,
+)
 from src.storage import NewsSentiment, fetch_recent_news_sentiment, save_news_sentiment
 
 
@@ -50,6 +55,25 @@ class NewsRadarTests(unittest.TestCase):
         parsed = _parse_hf_batch_response(payload, expected_len=2)
         self.assertEqual(parsed[0], ("negative", 0.91, -0.91))
         self.assertEqual(parsed[1], ("positive", 0.84, 0.84))
+
+    def test_parse_gemini_response(self) -> None:
+        payload = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": '[{"idx": 1, "label": "positive", "score": 0.88}, '
+                                '{"idx": 0, "label": "negative", "score": 0.92}]'
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        parsed = _parse_gemini_response(payload, expected_len=2)
+        self.assertEqual(parsed[0], ("negative", 0.92, -0.92))
+        self.assertEqual(parsed[1], ("positive", 0.88, 0.88))
 
     def test_news_sqlite_dedup(self) -> None:
         rows = [
