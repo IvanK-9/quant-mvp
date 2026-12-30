@@ -325,6 +325,21 @@ def collect_window_stats(
             else:
                 wallet_summary["out_usdt"] += amt
 
+        n_rows = conn.execute(
+            """
+            SELECT signed_score, scorer
+            FROM news_sentiment
+            WHERE ts_utc >= ?
+            ORDER BY id DESC
+            """,
+            (since,),
+        ).fetchall()
+        if n_rows:
+            scores = [float(nr["signed_score"]) for nr in n_rows]
+            wallet_summary["news_count"] = float(len(scores))
+            wallet_summary["news_avg"] = sum(scores) / len(scores)
+            wallet_summary["news_scorer"] = str(n_rows[0]["scorer"])  # type: ignore[assignment]
+
     return pair_stats, macro_stats, wallet_summary, min_ts, max_ts
 
 
@@ -564,6 +579,15 @@ def build_digest_html(
         )
     else:
         lines.append("\n<b>Tron USDT</b>: крупных переводов (&gt;=1000 USDT) за окно не зафиксировано.")
+
+    n_cnt = int(wallet_sum.get("news_count", 0))
+    if n_cnt > 0:
+        n_avg = float(wallet_sum.get("news_avg", 0.0))
+        n_scorer = html.escape(str(wallet_sum.get("news_scorer", "lexicon")))
+        n_tone = "позитив" if n_avg >= 0.15 else ("негатив" if n_avg <= -0.15 else "нейтрально")
+        lines.append(
+            f"<b>Новости</b> ({n_scorer}): <b>{n_avg:+.2f}</b> ({n_tone}, N={n_cnt})"
+        )
 
     lines.append("\n<b>Выводы и ориентиры</b>")
     lines.append(

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+### Added
+- Новостной радар `src/radar/news.py`: сбор RSS (`Cointelegraph`, `Yahoo BTC`), оценка через `ProsusAI/finbert` (Hugging Face Inference API при наличии `HF_TOKEN`) и автоматический fallback на словарный скоринг без токена.
+- Таблица `news_sentiment` в `src/storage.py` с дедупликацией по заголовку.
+- CLI-команда `news` и флаг `digest --news` (включён в `deploy/quant-mvp-digest.service`, без влияния на 15-минутный сбор).
+- Юнит-тесты `tests/test_news.py` (всего 37 тестов).
+
 ## [0.9.1] - 2026-12-26
 ### Changed
 - `src/dashboard.py`: убраны `cdn.tailwindcss.com`, `Material Symbols` CDN и inline `<script>`; вместо них — чистый встроенный CSS (адаптивная 12-колоночная desktop-сетка `max-w-[1280px]`, спарклайны `64×18`, 4×2 сетка OKX EU Demo) и нативный `<details>/<summary>` для блока «Ликбез».

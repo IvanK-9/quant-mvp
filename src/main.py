@@ -17,6 +17,7 @@ from src.health import DEFAULT_ANALYTICS_STATE_NAME, collect_system_health, form
 from src.radar.global_ref import GLOBAL_DB_NAME, fetch_latest_global_index
 from src.radar.macro import fetch_macro_indices
 from src.radar.market import fetch_bybit_eu_tickers
+from src.radar.news import fetch_and_score_news
 from src.radar.tron import fetch_tron_usdt_events, format_wallet_event
 from src.storage import (
     DEFAULT_DB_PATH,
@@ -30,6 +31,7 @@ from src.storage import (
     save_equity_snapshot,
     save_macro_snapshots,
     save_market_snapshots,
+    save_news_sentiment,
     save_wallet_events,
 )
 from src.trader.executor import compute_portfolio, submit_paper_order
@@ -334,6 +336,31 @@ def run_wallets(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
     return 0
 
 
+def run_news(db_path: Path = DEFAULT_DB_PATH, notify: bool = False) -> int:
+    """Собирает RSS-заголовки и оценивает их тональность (FinBERT API или словарный fallback)."""
+    settings = load_settings()
+    items, errors = fetch_and_score_news(hf_token=settings.hf_token)
+    inserted = save_news_sentiment(items, db_path)
+    for err in errors:
+        print(f"  [warn] news: {err}")
+    if not items:
+        print("News: no headlines fetched.")
+        return 0
+    avg = sum(i.signed_score for i in items) / len(items)
+    scorer = items[0].scorer
+    print(f"News scored={len(items)} new={inserted} scorer={scorer} avg={avg:+.3f}")
+    for item in items[:5]:
+        print(f"  [{item.label:<8}] {item.signed_score:+.3f} | {item.source}: {item.title}")
+    if notify:
+        tone = "позитив" if avg >= 0.15 else ("негатив" if avg <= -0.15 else "нейтрально")
+        send_alert(
+            f"<b>Новости ({html.escape(scorer)})</b>: <b>{avg:+.2f}</b> ({tone}, N={len(items)})",
+            settings,
+            parse_mode="HTML",
+        )
+    return 0
+
+
 def run_collect(
     db_path: Path = DEFAULT_DB_PATH,
     notify: bool = False,
@@ -465,6 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_wallets = sub.add_parser("wallets", help="Опросить Tron/USDT кошельки и сохранить новые события.")
     p_wallets.add_argument("--notify", action="store_true", help="Отправить новые переводы в Telegram.")
 
+    p_news = sub.add_parser("news", help="Оценить свежие RSS-новости (FinBERT API или fallback-словарь).")
+    p_news.add_argument("--notify", action="store_true", help="Отправить сводку по новостям в Telegram.")
+
     p_watch = sub.add_parser("watch", help="Циклический сбор данных.")
     p_watch.add_argument("--interval", type=int, default=60, help="Интервал в секундах (>= 5).")
     p_watch.add_argument("--cycles", type=int, default=0, help="Число циклов (0 = до Ctrl+C).")
@@ -486,6 +516,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="full",
         help="Режим: full (12ч + ликбез), short (4ч пульс), auto (full в 07/19 UTC, short иначе).",
     )
+    p_digest.add_argument("--news", action="store_true", help="Обновить сентимент новостей перед разбором.")
     p_digest.add_argument("--notify", action="store_true", help="Отправить разбор в Telegram.")
 
     p_dash = sub.add_parser("dashboard", help="Сгенерировать HTML-дашборд в стиле Google Stitch.")
@@ -516,6 +547,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_collect(db_path=args.db, notify=args.notify, with_wallets=args.wallets)
     if args.command == "wallets":
         return run_wallets(db_path=args.db, notify=args.notify)
+    if args.command == "news":
+        return run_news(db_path=args.db, notify=args.notify)
     if args.command == "watch":
         return run_watch(
             interval_sec=args.interval,
@@ -543,6 +576,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
     if args.command == "digest":
+        if args.news:
+            run_news(db_path=args.db, notify=False)
         resolved_mode, default_hours = resolve_digest_mode(args.mode)
         hours = max(1, args.hours if args.hours is not None else default_hours)
         state_path = args.db.parent / DEFAULT_ANALYTICS_STATE_NAME

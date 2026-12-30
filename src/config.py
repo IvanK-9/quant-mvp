@@ -66,6 +66,7 @@ class Settings:
     tron_wallets: tuple[str, ...] = DEFAULT_TRON_WALLETS
     tron_min_amount_usdt: float = 1000.0
     trongrid_api_key: str = ""
+    hf_token: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -85,6 +86,7 @@ class Settings:
             tron_wallets=_parse_csv(os.getenv("TRON_WALLETS"), DEFAULT_TRON_WALLETS),
             tron_min_amount_usdt=_parse_float(os.getenv("TRON_MIN_AMOUNT_USDT"), 1000.0),
             trongrid_api_key=os.getenv("TRONGRID_API_KEY", "").strip(),
+            hf_token=os.getenv("HF_TOKEN", "").strip(),
         )
 
 

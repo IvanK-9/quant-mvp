@@ -81,6 +81,19 @@ class PaperOrder:
     reason: str = ""
 
 
+@dataclass(frozen=True)
+class NewsSentiment:
+    """Оценка тональности новостного заголовка."""
+
+    ts_utc: str
+    source: str
+    title: str
+    label: str
+    score: float
+    signed_score: float
+    scorer: str
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS market_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,6 +162,20 @@ CREATE TABLE IF NOT EXISTS wallet_events (
 
 CREATE INDEX IF NOT EXISTS idx_wallet_events_ts
     ON wallet_events(ts_utc DESC);
+
+CREATE TABLE IF NOT EXISTS news_sentiment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts_utc TEXT NOT NULL,
+    source TEXT NOT NULL,
+    title TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    score REAL NOT NULL,
+    signed_score REAL NOT NULL,
+    scorer TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_news_sentiment_ts
+    ON news_sentiment(ts_utc DESC);
 """
 
 
@@ -436,6 +463,57 @@ def fetch_paper_orders(
                 (limit,),
             ).fetchall()
     return [PaperOrder(**dict(r)) for r in rows]
+
+
+def save_news_sentiment(
+    items: list[NewsSentiment],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> int:
+    """Сохраняет новые заголовки с дедупликацией по title и возвращает число добавленных."""
+    if not items:
+        return 0
+    init_db(db_path)
+    inserted = 0
+    with _connect(db_path) as conn:
+        for item in items:
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO news_sentiment (
+                    ts_utc, source, title, label, score, signed_score, scorer
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.ts_utc,
+                    item.source,
+                    item.title,
+                    item.label,
+                    item.score,
+                    item.signed_score,
+                    item.scorer,
+                ),
+            )
+            if cur.rowcount == 1:
+                inserted += 1
+    return inserted
+
+
+def fetch_recent_news_sentiment(
+    limit: int = 20,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> list[NewsSentiment]:
+    """Возвращает последние оценённые новостные заголовки."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT ts_utc, source, title, label, score, signed_score, scorer
+            FROM news_sentiment
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [NewsSentiment(**dict(r)) for r in rows]
 
 
 def count_rows(db_path: Path = DEFAULT_DB_PATH) -> dict[str, int]:
