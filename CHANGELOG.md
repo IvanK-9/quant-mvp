@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-30
+### Added
+- Часовой systemd-таймер новостей `deploy/quant-mvp-news.service` + `deploy/quant-mvp-news.timer` для накопления плотного временного ряда `news_sentiment`.
+- Часть D в `notebooks/quant_mvp_analysis.ipynb`: склейка `news_sentiment` с будущей доходностью цены (`+1ч`, `+4ч`, `+12ч`) по корзинам (Негатив / Нейтрал / Позитив) и расчёт `Hit Rate`.
+
 ## [0.10.0] - 2026-12-30
 ### Added
 - Новостной радар `src/radar/news.py`: сбор RSS (`Cointelegraph`, `Yahoo BTC`), оценка через `ProsusAI/finbert` (Hugging Face Inference API при наличии `HF_TOKEN`) и автоматический fallback на словарный скоринг без токена.
