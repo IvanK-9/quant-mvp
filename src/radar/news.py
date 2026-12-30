@@ -18,7 +18,6 @@ DEFAULT_RSS_FEEDS: tuple[tuple[str, str], ...] = (
 
 _HF_FINBERT_URLS: tuple[str, ...] = (
     "https://router.huggingface.co/hf-inference/models/ProsusAI/finbert",
-    "https://api-inference.huggingface.co/models/ProsusAI/finbert",
 )
 
 _POS_WORDS = frozenset({
