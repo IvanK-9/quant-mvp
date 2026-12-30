@@ -15,8 +15,9 @@ flowchart LR
 
 ## Слои и ответственность
 - `src/config.py`: загрузка `.env` через `python-dotenv`, строгий парсинг булевых флагов (`USE_TESTNET`, `USE_DEMO` по умолчанию `True`).
-- `src/radar/`: read-only сбор внешних данных без торговых ключей (`market.py`, `macro.py`).
-- `src/storage.py`: локальная SQLite-база (`market_snapshots`, `macro_snapshots`, `paper_orders`, `equity_snapshots`).
+- `src/radar/`: read-only сбор внешних данных без торговых ключей (`market.py`, `okx_market.py`, `global_ref.py`, `macro.py`, `tron.py`, `news.py`).
+- `src/storage.py`: локальная SQLite-база (`market_snapshots`, `macro_snapshots`, `wallet_events`, `news_sentiment`, `paper_orders`, `equity_snapshots`).
+- `src/analytics.py` и `src/dashboard.py`: 4ч пульс, 12ч дайджест и автономный HTML-дашборд.
 - `src/trader/client.py`: создание CCXT-клиента с жёсткой блокировкой mainnet и fallback-чтением `cashBalance` через `/v5/account/transaction-log`.
 - `src/trader/paper.py`: расчёт безубыточного движения с учётом комиссии `0.25%` на сторону и проверка правил Kill Switch (`3%` дневная / `10%` общая просадка).
 - `src/alerts.py`: отправка сводок в Telegram при наличии `TG_TOKEN` и `CHAT_ID`, иначе печать в консоль.

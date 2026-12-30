@@ -4,7 +4,7 @@
 
 Каркас системы мониторинга рынка (Bybit EU public + макроиндексы) и безопасного тестирования торгового исполнителя в режиме Demo Trading под регуляторику ЕС/MiCA.
 
-- Текущая версия: `v0.9.1` (следующая: `v1.0.0` после 14-дневного прогона на VPS).
+- Текущая версия: `v0.10.2` (следующая: `v1.0.0` после 14-дневного прогона на VPS).
 - Режим работы: строго `USE_TESTNET=true` / `USE_DEMO=true` до завершения 14-дневного прогона без сбоев.
 
 ## Архитектура
@@ -54,15 +54,16 @@ flowchart LR
 | `src/radar/global_ref.py` | Done | Третья линия (`ADR-005`): public USDT-эталон (`Binance`, `OKX`, `Bybit Global`) |
 | `src/radar/macro.py` | Done | Индексы S&P 500, NASDAQ, VIX |
 | `src/radar/tron.py` | Done | Радар USDT (TRC-20) с дедупликацией и фильтром `Transfer` |
-| `src/analytics.py` | Done | 4ч пульс (`Bybit vs OKX`, sparkline, `Global USDT Index`) + 12ч дайджест и ликбез |
+| `src/radar/news.py` | Done | Новостной радар (RSS `Cointelegraph`, `Yahoo BTC`) с оценкой `Gemini API` / `FinBERT` / `lexicon` |
+| `src/analytics.py` | Done | 4ч пульс (`Bybit vs OKX`, sparkline, `Global USDT Index`) + 12ч дайджест, новости и ликбез |
 | `src/alerts.py` | Done | Telegram-уведомления с fallback в консоль и редакцией токена |
 | `src/trader/client.py` | Done | CCXT-адаптер (`bybit`, `myokx`/`okx`), блок `mainnet`, fallback балансов |
 | `src/trader/paper.py` | Done | Kill Switch (`3%` / `10%`), `breakeven%` (`0.25%` fee), VIX-режим |
 | `src/trader/executor.py` | Done | Paper-ордера по `bid/ask`, комиссии, блок при Kill Switch |
 | `src/trader/smoke_check.py` | Done | Read-only проверка биржи (`BTC/USDC`, комиссии, балансы) |
-| `src/main.py` | Done | CLI: `collect`, `wallets`, `watch`, `report`, `digest --mode auto\|short\|full`, `dashboard`, `demo-check`, `paper-*` |
-| `scripts/` | Done | `okx_collect.py`, `global_collect.py`, `backup_sqlite.py`, `okx_smoke.py`, `pull_dbs.sh` |
-| `deploy/` | Done | Systemd-юниты и таймеры (`collect`, `okx-collect`, `global-collect`, `digest` 4ч, `backup` 02:30 UTC, `failure-alert`) |
+| `src/main.py` | Done | CLI: `collect`, `wallets`, `news`, `watch`, `report`, `digest --mode auto\|short\|full`, `dashboard`, `demo-check`, `paper-*` |
+| `scripts/` | Done | `okx_collect.py`, `global_collect.py`, `backup_sqlite.py`, `okx_smoke.py`, `pull_dbs.sh`, `pull_dbs.ps1` |
+| `deploy/` | Done | Systemd-юниты и таймеры (`collect`, `okx-collect`, `global-collect`, `news` 1ч, `digest` 4ч, `backup` 02:30 UTC, `failure-alert`) |
 
 ## Быстрый старт
 

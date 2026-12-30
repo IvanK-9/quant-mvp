@@ -1,5 +1,25 @@
 # Weekly Log
 
+## 2026-12-30 (v0.8.0 → v0.10.2)
+- **Дата:** 2026-12-27 — 2026-12-30
+- **Что сделано:**
+  - **Третья линия `Global USDT Index` (`v0.8.0`) и Stitch-дашборд (`v0.9.0`–`v0.9.1`):** запущен сбор глобального USDT-эталона (`Binance`, `OKX`, `Bybit Global` → `data/global_ref.db`), ежедневные атомарные бэкапы SQLite в Oracle Cloud Object Storage (`02:30 UTC`) и адаптивный `dashboard.html`.
+  - **Стратегия и бюджет (`ADR-006`):** зафиксирован двухэтапный план: микро-пилот `$50–$100` и распределение `€1,000` (`40%` кэш-резерв / `40%` Ядро / `20%` Спутник).
+  - **Colab и бэктест 6 мес.:** починен [notebooks/quant_mvp_analysis.ipynb](notebooks/quant_mvp_analysis.ipynb) (fallback свечей `Binance → Bybit EU → OKX EEA`), добавлены **Часть C** (`ProsusAI/finbert`) и **Часть D** (проверка прогнозной силы новостей `+1ч/+4ч/+12ч`).
+  - **Новостной радар (`v0.10.0`–`v0.10.2`):** реализован `src/radar/news.py` (RSS `Cointelegraph` + `Yahoo BTC`), таблица `news_sentiment`, часовой `quant-mvp-news.timer` и цепочка оценки `Gemini API (gemini-3.5-flash-lite) → FinBERT API → lexicon`.
+- **Что сломалось и как исправлено:**
+  - На Windows в `src/health.py` и `scripts/backup_sqlite.py` `with sqlite3.connect(...)` блокировал временные файлы в тестах → добавлено явное закрытие через `contextlib.closing()`.
+  - `api-inference.huggingface.co` отключён (DNS error), а `router.huggingface.co` требует карту с 3DS (`HTTP 402`) → удалён старый URL, основным оценщиком на VPS подключён `GEMINI_API_KEY` с fallback на `lexicon`.
+  - `CoinDesk` RSS отдавал `429` → исключён из дефолтного списка, оставлены `Cointelegraph` и `Yahoo BTC`.
+- **Метрики (сделки / данные / тесты):**
+  - Реальные сделки: `0` (строго `USE_TESTNET=true`, `USE_DEMO=true`).
+  - Накоплено на VPS (`30.12 19:23 UTC`): `quant_mvp.db` (`market=2432`, `macro=1824`, `wallets=15`), `okx_demo.db` (`3816`), `global_ref.db` (`4812`), бэкапов: `6`, `6` активных таймеров.
+  - Пробный 6-месячный бэктест (`$1,000`): `Частый бот (+0.5/-0.5)` на Bybit EU (`0.25%`) сливает до `$207–$504` на комиссиях (`$727–$939`); `SMA 24/168` на OKX maker (`0.10%`) режет просадку почти вдвое (`-28.7%` vs `-54.0%` на `ETH`).
+  - Автотесты: **38/38 OK** локально и на VPS.
+- **План на следующую неделю:**
+  - Завершить 14-дневный сбор на VPS (до `~07.01`) и накопить `50–100` часовых срезов `news_sentiment` (`gemini_api`) для проверки в Части D Colab.
+  - После возвращения — отбор и проверка улучшенных стратегий (`Dip Buyer` при `VIX < 18`, фильтр «пилы» для `SMA`) в бэктесте и перевыпуск ключей (`OKX_API_SECRET`, `Bybit EU` с IP-привязкой, `OCI_BACKUP_PAR_URL`).
+
 ## 2026-12-26 (v0.5.3 → v0.7.0)
 - **Дата:** 2026-12-25 — 2026-12-26
 - **Что сделано:**

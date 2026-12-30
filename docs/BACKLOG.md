@@ -32,4 +32,7 @@
 - [x] Третья линия `Global USDT Index` (`ADR-005`, public API без ключей: `Binance`, `OKX Global`, `Bybit Global`, `data/global_ref.db`, таймер 15 мин, блок в 15m/4ч/12ч Telegram-отчётах, `v0.8.0`).
 - [x] Добавлен 6-месячный бэктест `1h`-свечей (3 стратегии × 2 тарифа) в Colab-ноутбук (`651b685`).
 - [x] Настроен Budget Alert `zero-cost-guard` (`1 SEK`) и ежедневные атомарные бэкапы SQLite в Oracle Cloud Object Storage (`quant-mvp-backups`, `HTTP 200`, `02:30 UTC`).
-- [x] Накачен дизайн Google Stitch — адаптивный desktop/mobile HTML-дашборд `data/dashboard.html` (`v0.9.0`, `6b13cdc`).
+- [x] Накачен дизайн Google Stitch — адаптивный desktop/mobile HTML-дашборд `data/dashboard.html` (`v0.9.0`–`v0.9.1`).
+- [x] Добавлены `ADR-005` (глобальные биржи как read-only эталон) и `ADR-006` (аллокация бюджета `€1,000` и микро-пилот `$50–$100`).
+- [x] Починен Google Colab (`notebooks/quant_mvp_analysis.ipynb`: fallback свечей `Bybit EU` / `OKX EEA`, Часть C `ProsusAI/finbert`, Часть D проверка «новости → цена»).
+- [x] Новостной радар `src/radar/news.py` (`Gemini API` → `FinBERT` → `lexicon`, таблица `news_sentiment`, часовой systemd-таймер `quant-mvp-news.timer`, `v0.10.0`–`v0.10.2`).
