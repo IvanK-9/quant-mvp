@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+### Added
+- Расширен радар макро и деривативов: `DXY` (`DX-Y.NYB`), `US 10Y` (`^TNX`), `Crypto Fear & Greed Index` (`alternative.me`) в `src/radar/macro.py`, а также `src/radar/funding.py` (`Funding Rate` и `Open Interest` для `BTC/ETH/SOL` в таблице `funding_snapshots`).
+- Счётчик дней непрерывного сбора (`get_collection_days`) и счётчик сбоев за 24ч (`count_recent_failures`) в `src/health.py`, в шапке Telegram-отчётов и дайджестов.
+- Флаги `collect --prices-only` и `collect --macro-only` в `src/main.py`, плюс вывод главного новостного заголовка в `digest`.
+- Новая сетка `systemd`-таймеров (`deploy/`): тихий сбор цен и Funding Rate каждые `5 мин`, макро каждые `15 мин`, кошельки Tron каждые `20 мин`, новости каждый `1 час`, подробный Telegram-дайджест `1 раз в час` (`:03` каждого часа).
+
 ## [0.10.2] - 2026-12-30
 ### Added
 - Поддержка `GEMINI_API_KEY` и `GEMINI_MODEL` в `src/radar/news.py` (`gemini_api` → `finbert_api` → `lexicon` fallback): оценка всей пачки RSS-заголовков одним JSON-запросом с учётом крипто-контекста.

@@ -94,6 +94,18 @@ class NewsSentiment:
     scorer: str
 
 
+@dataclass(frozen=True)
+class FundingSnapshot:
+    """Ставка финансирования и открытый интерес по фьючерсу (public API)."""
+
+    ts_utc: str
+    exchange: str
+    symbol: str
+    funding_rate_pct: float
+    mark_price: float
+    open_interest_usd: float
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS market_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,6 +188,19 @@ CREATE TABLE IF NOT EXISTS news_sentiment (
 
 CREATE INDEX IF NOT EXISTS idx_news_sentiment_ts
     ON news_sentiment(ts_utc DESC);
+
+CREATE TABLE IF NOT EXISTS funding_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts_utc TEXT NOT NULL,
+    exchange TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    funding_rate_pct REAL NOT NULL,
+    mark_price REAL NOT NULL,
+    open_interest_usd REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_funding_symbol_ts
+    ON funding_snapshots(symbol, ts_utc);
 """
 
 
@@ -516,6 +541,55 @@ def fetch_recent_news_sentiment(
     return [NewsSentiment(**dict(r)) for r in rows]
 
 
+def save_funding_snapshots(
+    snapshots: list[FundingSnapshot],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> int:
+    """Сохраняет пакет снимков Funding Rate."""
+    if not snapshots:
+        return 0
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO funding_snapshots (
+                ts_utc, exchange, symbol, funding_rate_pct, mark_price, open_interest_usd
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    s.ts_utc,
+                    s.exchange,
+                    s.symbol,
+                    s.funding_rate_pct,
+                    s.mark_price,
+                    s.open_interest_usd,
+                )
+                for s in snapshots
+            ],
+        )
+    return len(snapshots)
+
+
+def fetch_latest_funding(db_path: Path = DEFAULT_DB_PATH) -> list[FundingSnapshot]:
+    """Возвращает последний снимок Funding Rate для каждой пары."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT f.ts_utc, f.exchange, f.symbol, f.funding_rate_pct, f.mark_price, f.open_interest_usd
+            FROM funding_snapshots f
+            INNER JOIN (
+                SELECT symbol, MAX(id) AS max_id
+                FROM funding_snapshots
+                GROUP BY symbol
+            ) latest ON f.id = latest.max_id
+            ORDER BY f.symbol
+            """
+        ).fetchall()
+    return [FundingSnapshot(**dict(r)) for r in rows]
+
+
 def count_rows(db_path: Path = DEFAULT_DB_PATH) -> dict[str, int]:
     """Возвращает количество записей в ключевых таблицах."""
     init_db(db_path)
@@ -525,6 +599,8 @@ def count_rows(db_path: Path = DEFAULT_DB_PATH) -> dict[str, int]:
             "market_snapshots",
             "macro_snapshots",
             "wallet_events",
+            "news_sentiment",
+            "funding_snapshots",
             "equity_snapshots",
             "paper_orders",
         ):

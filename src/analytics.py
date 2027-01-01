@@ -8,8 +8,15 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from src.health import count_recent_failures, get_collection_days
 from src.radar.global_ref import GLOBAL_DB_NAME, fetch_latest_global_index
-from src.storage import DEFAULT_DB_PATH, _connect, init_db
+from src.storage import (
+    DEFAULT_DB_PATH,
+    _connect,
+    fetch_latest_funding,
+    fetch_recent_news_sentiment,
+    init_db,
+)
 from src.trader.paper import classify_vix_regime, estimate_round_trip_breakeven_pct
 
 _OKX_MAKER_ROUND_TRIP_PCT = 0.20  # 0.10% maker * 2 (ADR-004)
@@ -411,9 +418,14 @@ def build_analytics_pulse_html(
             now_utc=now,
         )
 
+    days_cnt, start_ddmm = get_collection_days(db_path=db_path, now_utc=now)
+    failures_24h = count_recent_failures(hours=24)
+    day_badge = f"День <b>{days_cnt}</b> (с {start_ddmm})" if days_cnt > 0 else "День <b>0</b>"
+    fail_badge = f"🔴 {failures_24h}" if failures_24h > 0 else "0"
+
     lines: list[str] = [
         f"📈 <b>quant-mvp · Пульс аналитики ({hours}ч)</b>",
-        f"Окно: <code>{now.strftime('%d.%m %H:%M UTC')}</code>",
+        f"Окно: <code>{now.strftime('%d.%m %H:%M UTC')}</code> · {day_badge} · Сбои (24ч): <b>{fail_badge}</b>",
     ]
     if not pair_stats:
         lines.append("\n<i>За выбранное окно данных в SQLite пока нет.</i>")
@@ -495,10 +507,14 @@ def build_digest_html(
         )
 
     session_label = "Утренний разбор" if now.hour < 13 else "Вечерний разбор"
+    days_cnt, start_ddmm = get_collection_days(db_path=db_path, now_utc=now)
+    failures_24h = count_recent_failures(hours=24)
+    day_badge = f"День <b>{days_cnt}</b> (с {start_ddmm})" if days_cnt > 0 else "День <b>0</b>"
+    fail_badge = f"🔴 {failures_24h}" if failures_24h > 0 else "0"
 
     lines: list[str] = [
         f"📊 <b>quant-mvp · {session_label} ({hours}ч)</b>",
-        f"Окно: <code>{now.strftime('%d.%m %H:%M UTC')}</code>",
+        f"Окно: <code>{now.strftime('%d.%m %H:%M UTC')}</code> · {day_badge} · Сбои (24ч): <b>{fail_badge}</b>",
     ]
 
     if not pair_stats:
@@ -564,12 +580,25 @@ def build_digest_html(
         for m in macro_stats:
             if m.ticker == "^VIX":
                 vix_price = m.last_price
-            m_txt.append(f"{html.escape(m.label)} <b>{m.last_price:,.2f}</b> ({m.change_pct:+.2f}%)")
+            if m.ticker == "FNG":
+                m_txt.append(f"Fear&amp;Greed <b>{m.last_price:.0f}</b>")
+            elif m.samples > 1:
+                m_txt.append(f"{html.escape(m.label)} <b>{m.last_price:,.2f}</b> ({m.change_pct:+.2f}%)")
+            else:
+                m_txt.append(f"{html.escape(m.label)} <b>{m.last_price:,.2f}</b>")
         lines.append(
             "\n<b>Макрофон</b>\n"
             + " · ".join(m_txt)
             + f"\nРежим VIX: <code>{html.escape(classify_vix_regime(vix_price))}</code>"
         )
+
+    funding_rows = fetch_latest_funding(db_path=db_path)
+    if funding_rows:
+        f_txt = " · ".join(
+            f"{html.escape(f.symbol.replace('USDT', ''))} <code>{f.funding_rate_pct:+.4f}%</code>"
+            for f in funding_rows
+        )
+        lines.append(f"<b>Funding Rate</b>: {f_txt}")
 
     w_cnt = int(wallet_sum["count"])
     if w_cnt > 0:
@@ -585,8 +614,13 @@ def build_digest_html(
         n_avg = float(wallet_sum.get("news_avg", 0.0))
         n_scorer = html.escape(str(wallet_sum.get("news_scorer", "lexicon")))
         n_tone = "позитив" if n_avg >= 0.15 else ("негатив" if n_avg <= -0.15 else "нейтрально")
+        recent_news = fetch_recent_news_sentiment(limit=1, db_path=db_path)
+        top_news_line = ""
+        if recent_news:
+            top = recent_news[0]
+            top_news_line = f"\n<i>{html.escape(top.source)}: {html.escape(top.title[:95])}</i>"
         lines.append(
-            f"<b>Новости</b> ({n_scorer}): <b>{n_avg:+.2f}</b> ({n_tone}, N={n_cnt})"
+            f"<b>Новости</b> ({n_scorer}): <b>{n_avg:+.2f}</b> ({n_tone}, N={n_cnt}){top_news_line}"
         )
 
     lines.append("\n<b>Выводы и ориентиры</b>")

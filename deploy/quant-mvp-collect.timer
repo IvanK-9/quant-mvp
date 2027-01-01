@@ -1,10 +1,10 @@
 [Unit]
-Description=Run quant-mvp collector every 15 minutes
+Description=Run quant-mvp spot prices and funding collector every 5 minutes
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=15min
-RandomizedDelaySec=15
+OnBootSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=10
 Persistent=true
 
 [Install]

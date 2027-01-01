@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+from src.health import get_collection_days
 from src.main import build_parser, build_telegram_report, run_alert_failure
 from src.storage import (
     MacroSnapshot,
@@ -105,10 +107,17 @@ class CliTests(unittest.TestCase):
             html_msg = build_telegram_report(db)
             self.assertIn("<pre>", html_msg)
             self.assertIn("Пульс: Bybit", html_msg)
+            self.assertIn("Сбои (24ч):", html_msg)
             self.assertIn("🟢 calm", html_msg)
             self.assertIn("⚡ <b>ETHUSDC</b> +0.80%", html_msg)
             self.assertIn("https://tronscan.org/#/transaction/ad1bd29c85abcdef", html_msg)
             self.assertIn("Equity: <b>1000.00 USDC</b>", html_msg)
+
+            days, start_str = get_collection_days(
+                db_path=db,
+                now_utc=datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc),
+            )
+            self.assertEqual((days, start_str), (3, "24.12"))
 
     def test_digest_mode_flag(self) -> None:
         parser = build_parser()
@@ -117,6 +126,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(args.mode, "auto")
         self.assertIsNone(args.hours)
         self.assertTrue(args.notify)
+
+    def test_collect_only_flags(self) -> None:
+        parser = build_parser()
+        prices_args = parser.parse_args(["collect", "--prices-only"])
+        self.assertTrue(prices_args.prices_only)
+        self.assertFalse(prices_args.macro_only)
+
+        macro_args = parser.parse_args(["collect", "--macro-only"])
+        self.assertFalse(macro_args.prices_only)
+        self.assertTrue(macro_args.macro_only)
 
 
 if __name__ == "__main__":

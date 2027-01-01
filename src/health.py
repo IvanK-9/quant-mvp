@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
+import subprocess
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -145,6 +147,58 @@ def collect_system_health(
         _check_tron(db_path),
         _check_analytics(resolved_state, now, analytics_max_age_minutes),
     ]
+
+
+def get_collection_days(
+    db_path: Path = DEFAULT_DB_PATH,
+    now_utc: datetime | None = None,
+) -> tuple[int, str]:
+    """Возвращает (число дней непрерывного сбора, дата старта DD.MM) по market_snapshots."""
+    if not db_path.exists():
+        return 0, ""
+    try:
+        with closing(sqlite3.connect(db_path)) as conn:
+            row = conn.execute("SELECT MIN(ts_utc) FROM market_snapshots").fetchone()
+    except sqlite3.Error:
+        return 0, ""
+    if row is None or not row[0]:
+        return 0, ""
+    first_dt = _parse_iso_utc(str(row[0]))
+    if first_dt is None:
+        return 0, ""
+    now = now_utc or datetime.now(timezone.utc)
+    days = max(1, (now.date() - first_dt.date()).days + 1)
+    return days, first_dt.strftime("%d.%m")
+
+
+def count_recent_failures(hours: int = 24) -> int:
+    """Считает ошибки/падения юнитов quant-mvp-* в systemd-журнале за N часов."""
+    if not shutil.which("journalctl"):
+        return 0
+    try:
+        proc = subprocess.run(
+            [
+                "journalctl",
+                "-u",
+                "quant-mvp-*",
+                "-p",
+                "err",
+                "--since",
+                f"-{hours}h",
+                "--no-pager",
+                "-o",
+                "cat",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if proc.returncode != 0:
+            return 0
+        lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+        return len(lines)
+    except Exception:
+        return 0
 
 
 def format_health_line(items: list[ComponentHealth]) -> str:

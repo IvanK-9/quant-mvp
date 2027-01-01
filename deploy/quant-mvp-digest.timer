@@ -1,8 +1,8 @@
 [Unit]
-Description=Run quant-mvp analytics every 4h (07/19 UTC full, 03/11/15/23 UTC short pulse)
+Description=Run quant-mvp detailed Telegram digest every hour at :03
 
 [Timer]
-OnCalendar=*-*-* 03,07,11,15,19,23:00:00 UTC
+OnCalendar=*-*-* *:03:00 UTC
 Persistent=true
 
 [Install]

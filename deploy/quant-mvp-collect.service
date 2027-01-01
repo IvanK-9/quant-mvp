@@ -1,5 +1,5 @@
 [Unit]
-Description=quant-mvp read-only market, macro, and Tron/USDT collector
+Description=quant-mvp silent 5m spot prices and funding collector
 After=network-online.target
 Wants=network-online.target
 OnFailure=quant-mvp-failure-alert@%n.service
@@ -10,8 +10,8 @@ User=ubuntu
 Group=ubuntu
 WorkingDirectory=/opt/quant-mvp
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/quant-mvp/.venv/bin/python -m src.main collect --wallets --notify
-TimeoutStartSec=120
+ExecStart=/opt/quant-mvp/.venv/bin/python -m src.main collect --prices-only
+TimeoutStartSec=60
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

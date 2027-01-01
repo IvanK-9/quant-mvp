@@ -13,9 +13,16 @@ from src.alerts import send_alert, send_document
 from src.analytics import build_analytics_pulse_html, build_digest_html, resolve_digest_mode
 from src.config import load_settings
 from src.dashboard import DEFAULT_DASHBOARD_PATH, write_dashboard_html
-from src.health import DEFAULT_ANALYTICS_STATE_NAME, collect_system_health, format_health_line
+from src.health import (
+    DEFAULT_ANALYTICS_STATE_NAME,
+    collect_system_health,
+    count_recent_failures,
+    format_health_line,
+    get_collection_days,
+)
+from src.radar.funding import fetch_bybit_funding_rates
 from src.radar.global_ref import GLOBAL_DB_NAME, fetch_latest_global_index
-from src.radar.macro import fetch_macro_indices
+from src.radar.macro import fetch_fear_greed, fetch_macro_indices
 from src.radar.market import fetch_bybit_eu_tickers
 from src.radar.news import fetch_and_score_news
 from src.radar.tron import fetch_tron_usdt_events, format_wallet_event
@@ -29,6 +36,7 @@ from src.storage import (
     fetch_paper_orders,
     fetch_recent_wallet_events,
     save_equity_snapshot,
+    save_funding_snapshots,
     save_macro_snapshots,
     save_market_snapshots,
     save_news_sentiment,
@@ -186,6 +194,9 @@ def build_telegram_report(
 
     ks_badge = "🛑 STOP" if ks.triggered else "✅ OK"
     now_hm = datetime.now(timezone.utc).strftime("%d.%m %H:%M UTC")
+    days_cnt, start_ddmm = get_collection_days(db_path=db_path)
+    failures_24h = count_recent_failures(hours=24)
+    day_badge = f"День <b>{days_cnt}</b> (с {start_ddmm})" if days_cnt > 0 else "День <b>0</b>"
     health_line = format_health_line(
         collect_system_health(
             db_path=db_path,
@@ -194,7 +205,7 @@ def build_telegram_report(
         )
     )
     parts: list[str] = [
-        f"<b>quant-mvp</b> · {now_hm}",
+        f"<b>quant-mvp</b> · {now_hm} · {day_badge} · Сбои (24ч): <b>{failures_24h}</b>",
         f"Рынок: {_vix_badge(vix_price)} · Риск: {ks_badge}",
         html.escape(health_line),
     ]
@@ -369,23 +380,40 @@ def run_collect(
     db_path: Path = DEFAULT_DB_PATH,
     notify: bool = False,
     with_wallets: bool = False,
+    prices_only: bool = False,
+    macro_only: bool = False,
 ) -> int:
-    """Собирает один срез рынка и макроиндексов в SQLite и печатает отчёт."""
-    market_rows = fetch_bybit_eu_tickers()
-    saved_market = save_market_snapshots(market_rows, db_path)
+    """Собирает срез рынка, Funding Rate и/или макроиндексов в SQLite."""
+    saved_market = 0
+    saved_funding = 0
+    saved_macro = 0
 
-    macro_rows, macro_errors = fetch_macro_indices()
-    saved_macro = save_macro_snapshots(macro_rows, db_path)
+    if not macro_only:
+        market_rows = fetch_bybit_eu_tickers()
+        saved_market = save_market_snapshots(market_rows, db_path)
+        funding_rows, funding_err = fetch_bybit_funding_rates()
+        saved_funding = save_funding_snapshots(funding_rows, db_path)
+        if funding_err:
+            print(f"  [warn] funding: {funding_err}")
 
-    print(f"Collected: market={saved_market} macro={saved_macro}")
-    for err in macro_errors:
-        print(f"  [warn] macro: {err}")
+    if not prices_only:
+        macro_rows, macro_errors = fetch_macro_indices()
+        fng_row, fng_err = fetch_fear_greed()
+        if fng_row is not None:
+            macro_rows.append(fng_row)
+        saved_macro = save_macro_snapshots(macro_rows, db_path)
+        for err in macro_errors:
+            print(f"  [warn] macro: {err}")
+        if fng_err:
+            print(f"  [warn] {fng_err}")
 
-    if with_wallets:
+    print(f"Collected: market={saved_market} funding={saved_funding} macro={saved_macro}")
+
+    if with_wallets and not prices_only and not macro_only:
         run_wallets(db_path=db_path, notify=notify)
 
-    report = build_report(db_path)
-    print(report)
+    if not prices_only and not macro_only:
+        print(build_report(db_path))
 
     if notify:
         settings = load_settings()
@@ -491,6 +519,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_collect = sub.add_parser("collect", help="Один прогон сбора данных в SQLite и вывод сводки.")
     p_collect.add_argument("--wallets", action="store_true", help="Также опросить Tron/USDT кошельки.")
+    p_collect.add_argument("--prices-only", action="store_true", help="Только котировки и Funding Rate (быстрый 5-мин цикл).")
+    p_collect.add_argument("--macro-only", action="store_true", help="Только макроиндексы и Fear & Greed.")
     p_collect.add_argument("--notify", action="store_true", help="Отправить отчёт в Telegram (если настроен .env).")
 
     p_wallets = sub.add_parser("wallets", help="Опросить Tron/USDT кошельки и сохранить новые события.")
@@ -548,7 +578,13 @@ def main(argv: list[str] | None = None) -> int:
     _ensure_utf8_stdout()
     args = build_parser().parse_args(argv)
     if args.command == "collect":
-        return run_collect(db_path=args.db, notify=args.notify, with_wallets=args.wallets)
+        return run_collect(
+            db_path=args.db,
+            notify=args.notify,
+            with_wallets=args.wallets,
+            prices_only=args.prices_only,
+            macro_only=args.macro_only,
+        )
     if args.command == "wallets":
         return run_wallets(db_path=args.db, notify=args.notify)
     if args.command == "news":

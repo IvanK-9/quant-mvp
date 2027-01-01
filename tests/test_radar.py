@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from src.radar.macro import parse_yahoo_chart
+from src.radar.funding import parse_bybit_funding
+from src.radar.macro import parse_fear_greed, parse_yahoo_chart
 from src.radar.market import calc_spread_bps, parse_bybit_tickers
+from src.storage import fetch_latest_funding, save_funding_snapshots
 
 
 class RadarParserTests(unittest.TestCase):
@@ -72,6 +76,37 @@ class RadarParserTests(unittest.TestCase):
     def test_parse_yahoo_chart_raises_when_empty(self) -> None:
         with self.assertRaises(ValueError):
             parse_yahoo_chart("^VIX", "VIX", {"chart": {"result": []}})
+
+    def test_parse_fear_greed_and_funding_sqlite(self) -> None:
+        fng = parse_fear_greed({"data": [{"value": "38", "value_classification": "Fear"}]})
+        self.assertEqual(fng.ticker, "FNG")
+        self.assertEqual(fng.price, 38.0)
+        self.assertEqual(fng.currency, "Fear")
+
+        payload = {
+            "retCode": 0,
+            "result": {
+                "list": [
+                    {
+                        "symbol": "BTCUSDT",
+                        "fundingRate": "0.0001",
+                        "markPrice": "49500.5",
+                        "openInterestValue": "123456789",
+                    },
+                    {"symbol": "DOGEUSDT", "fundingRate": "0.0002"},
+                ]
+            },
+        }
+        rows = parse_bybit_funding(payload, symbols=("BTCUSDT",), ts_utc="2027-01-01T09:00:00+00:00")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].funding_rate_pct, 0.01)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "fund.db"
+            self.assertEqual(save_funding_snapshots(rows, db), 1)
+            latest = fetch_latest_funding(db)
+            self.assertEqual(len(latest), 1)
+            self.assertEqual(latest[0].mark_price, 49500.5)
 
 
 if __name__ == "__main__":
